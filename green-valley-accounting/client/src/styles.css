@@ -167,3 +167,23 @@ tr.click { cursor: pointer; }
   .g3, .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main { padding: 16px; }
 }
+
+/* شاشات الدخول والإعداد */
+.center-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth-card { width: 100%; max-width: 400px; padding: 28px; }
+.auth-card h1 { margin-bottom: 6px; }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.user-box { margin: 18px 8px 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.user-box b { display: block; font-size: 14px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.tabs button { font: inherit; border: 0; background: none; color: var(--text-2); padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; }
+.tabs button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+/* ترويسة الطباعة */
+.print-head { text-align: center; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
+.print-head .t { font-size: 18px; font-weight: 700; }
+@media print {
+  body.print-a5 h1 { font-size: 15px; }
+  body.print-a5 .print-head .t { font-size: 15px; }
+  .print-head { border-color: #000; }
+}

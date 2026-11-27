@@ -8,6 +8,7 @@ PRAGMA foreign_keys = ON;
 -- إعدادات المحل (سجل واحد)
 CREATE TABLE IF NOT EXISTS settings (
   id                INTEGER PRIMARY KEY CHECK (id = 1),
+  setup_done        INTEGER NOT NULL DEFAULT 0,      -- اكتمل إعداد أول تشغيل
   shop_title        TEXT    NOT NULL DEFAULT '',
   business_type     TEXT    NOT NULL DEFAULT '',
   market_place      TEXT    NOT NULL DEFAULT '',
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS settings (
   default_commission REAL   NOT NULL DEFAULT 0.06,   -- كمسيون المزارع
   default_buyer_fee REAL    NOT NULL DEFAULT 0.02,   -- رسوم المشتري
   import_fee_rate   REAL    NOT NULL DEFAULT 0.04,   -- رسوم المستورد
+  paper_size        TEXT    NOT NULL DEFAULT 'A4',   -- A4 | A5
   updated_at        TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS items (
   id            INTEGER PRIMARY KEY,
   name          TEXT    NOT NULL UNIQUE,
   default_mode  TEXT    NOT NULL DEFAULT 'piece',  -- piece | weight
+  returnable    INTEGER NOT NULL DEFAULT 0,        -- عبوة خشب مستردة
   active        INTEGER NOT NULL DEFAULT 1
 );
 
@@ -215,6 +218,51 @@ CREATE TABLE IF NOT EXISTS audit_log (
   at         TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- إرجاع عبوات الخشب من المشترين
+CREATE TABLE IF NOT EXISTS crate_returns (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  buyer_id   INTEGER NOT NULL REFERENCES buyers(id),
+  item_name  TEXT,
+  qty        INTEGER NOT NULL,
+  date       TEXT    NOT NULL,
+  note       TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+-- الصندوق: رأس المال، البنك، النقد، الرسوم والضريبة المدفوعة
+CREATE TABLE IF NOT EXISTS cash_entries (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT    NOT NULL,   -- capital | bank | cash | old_commission | fees_paid | tax_paid
+  amount     REAL    NOT NULL,
+  date       TEXT    NOT NULL,
+  note       TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+-- الموظفون
+CREATE TABLE IF NOT EXISTS employees (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT    NOT NULL,
+  phone       TEXT,
+  start_date  TEXT,
+  base_salary REAL    NOT NULL DEFAULT 0,
+  active      INTEGER NOT NULL DEFAULT 1
+);
+
+-- حركات الموظفين: راتب مستحق، سلفة، دفعة
+CREATE TABLE IF NOT EXISTS employee_entries (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  employee_id INTEGER NOT NULL REFERENCES employees(id),
+  kind        TEXT    NOT NULL,   -- salary | advance | payment
+  amount      REAL    NOT NULL,
+  date        TEXT    NOT NULL,
+  note        TEXT,
+  created_by  INTEGER REFERENCES users(id),
+  created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_sale_date      ON sale_lines(date);
 CREATE INDEX IF NOT EXISTS idx_sale_farmer    ON sale_lines(farmer_id, shipment_no);
 CREATE INDEX IF NOT EXISTS idx_sale_buyer     ON sale_lines(buyer_id);
@@ -222,4 +270,6 @@ CREATE INDEX IF NOT EXISTS idx_sale_invoice   ON sale_lines(invoice_no, farmer_i
 CREATE INDEX IF NOT EXISTS idx_pay_buyer      ON buyer_payments(buyer_id, date);
 CREATE INDEX IF NOT EXISTS idx_payout_farmer  ON farmer_payouts(farmer_id, date);
 CREATE INDEX IF NOT EXISTS idx_intake_ship    ON intake_lines(shipment_id);
+CREATE INDEX IF NOT EXISTS idx_crate_buyer    ON crate_returns(buyer_id);
+CREATE INDEX IF NOT EXISTS idx_emp_entries    ON employee_entries(employee_id);
 `;
