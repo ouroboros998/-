@@ -1,3 +1,5 @@
+// مخطط قاعدة البيانات (SQLite)
+export const SCHEMA_SQL = `
 -- برنامج الوادي الأخضر — المخطط الجديد (SQLite)
 -- كل الحسابات تُشتق من الحركات؛ النسب تُحفظ لحظة البيع على كل سطر.
 PRAGMA journal_mode = WAL;
@@ -220,3 +222,4 @@ CREATE INDEX IF NOT EXISTS idx_sale_invoice   ON sale_lines(invoice_no, farmer_i
 CREATE INDEX IF NOT EXISTS idx_pay_buyer      ON buyer_payments(buyer_id, date);
 CREATE INDEX IF NOT EXISTS idx_payout_farmer  ON farmer_payouts(farmer_id, date);
 CREATE INDEX IF NOT EXISTS idx_intake_ship    ON intake_lines(shipment_id);
+`;

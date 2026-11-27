@@ -1,0 +1,36 @@
+{
+  "name": "green-valley-desktop",
+  "productName": "الوادي الأخضر",
+  "version": "0.1.0",
+  "description": "برنامج كمسيون الخضار والفواكه",
+  "author": "Green Valley",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "bundle": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.3.0",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.24.2"
+  },
+  "build": {
+    "appId": "com.greenvalley.accounting",
+    "productName": "GreenValley",
+    "executableName": "GreenValley",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "app/**/*"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "الوادي الأخضر",
+      "artifactName": "GreenValley-Setup-${version}.exe"
+    }
+  }
+}

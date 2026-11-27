@@ -357,7 +357,7 @@ app.get('/api/reports/results', (req, res) => {
 });
 
 // الواجهة المبنية تُخدم من نفس المنفذ (تشغيل أوفلاين بمنفذ واحد)
-const CLIENT_DIST = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
+const CLIENT_DIST = process.env.GV_CLIENT_DIST ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
 if (existsSync(CLIENT_DIST)) {
   app.use(express.static(CLIENT_DIST));
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(join(CLIENT_DIST, 'index.html')));
@@ -370,4 +370,14 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 const PORT = Number(process.env.PORT ?? 4000);
-app.listen(PORT, '0.0.0.0', () => console.log(`الخادم يعمل: http://localhost:${PORT}`));
+// في برنامج سطح المكتب يستمع على هذا الجهاز فقط (127.0.0.1)؛ GV_HOST=0.0.0.0 لمشاركة الشبكة
+const HOST = process.env.GV_HOST ?? '0.0.0.0';
+/** يُحل بالمنفذ الفعلي عند جاهزية الخادم (يستخدمه برنامج سطح المكتب) */
+export const ready: Promise<number> = new Promise((resolve, reject) => {
+  const srv = app.listen(PORT, HOST, () => {
+    const port = (srv.address() as any).port as number;
+    console.log(`الخادم يعمل: http://localhost:${port}`);
+    resolve(port);
+  });
+  srv.on('error', reject);
+});

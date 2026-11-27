@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { SCHEMA_SQL } from './schema.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -14,8 +15,7 @@ db.exec('PRAGMA foreign_keys = ON');
 
 /** إنشاء الجداول إن لم تكن موجودة */
 export function initSchema(): void {
-  const schema = readFileSync(join(__dirname, 'schema.sql'), 'utf8');
-  db.exec(schema);
+  db.exec(SCHEMA_SQL);
   db.prepare(
     `INSERT OR IGNORE INTO settings (id, shop_title, business_type, market_place)
      VALUES (1, 'مؤسسة الوادي الأخضر', 'تجارة و كمسيون خضار و فواكه', 'سوق الخضار المركزي')`

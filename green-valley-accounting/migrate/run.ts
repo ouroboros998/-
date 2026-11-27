@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { netToFarmer, gross, money, type SaleLine } from '../shared/src/calc.ts';
+import { SCHEMA_SQL } from '../server/src/db/schema.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.MIGRATE_DIR ?? join(__dirname, 'data');
@@ -25,7 +26,7 @@ const str = (v: any): string | null => (v === null || v === undefined ? null : S
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL');
 db.exec('PRAGMA foreign_keys = OFF');
-db.exec(readFileSync(join(__dirname, '..', 'server', 'src', 'db', 'schema.sql'), 'utf8'));
+db.exec(SCHEMA_SQL);
 // صفحة بيضاء
 for (const t of ['sale_lines','buyer_payments','farmer_payouts','intake_lines','invoices','shipments','farmers','buyers','items','farms','subsidies']) db.exec(`DELETE FROM ${t}`);
 db.prepare(`INSERT OR IGNORE INTO farms (id,name) VALUES (0,'بدون مزرعة')`).run();
