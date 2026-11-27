@@ -1,0 +1,182 @@
+import { useEffect, useState } from 'react';
+import { api, jd, today } from '../api';
+import { Stat, useToast } from '../components';
+
+/** لوحة اليوم */
+export function Dashboard({ go }: { go: (page: string) => void }) {
+  const [date, setDate] = useState(today());
+  const [d, setD] = useState<any>(null);
+  const [inv, setInv] = useState<any[]>([]);
+  useEffect(() => {
+    api('/reports/daily?date=' + date).then(setD);
+    api(`/invoices?from=${date}&to=${date}`).then(setInv);
+  }, [date]);
+  return (
+    <div className="stack">
+      <div className="page-head">
+        <div><h1>اليوم</h1><div className="muted">ملخص حركة السوق</div></div>
+        <label className="f">التاريخ<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      </div>
+      {d && (
+        <div className="grid g4">
+          <Stat label="مبيعات اليوم (الخام)" value={jd(d.totalGross)} />
+          <Stat label="عمولة اليوم" value={jd(d.totalCommission)} tone="pos" />
+          <Stat label="مقبوضات من المشترين" value={jd(d.payments)} />
+          <Stat label="مصروف للمزارعين" value={jd(d.payouts)} />
+        </div>
+      )}
+      <div className="grid g4">
+        <button className="btn primary" style={{ padding: 16 }} onClick={() => go('sales')}>بيع جديد</button>
+        <button className="btn" style={{ padding: 16 }} onClick={() => go('intake')}>تثبيت بضاعة</button>
+        <button className="btn" style={{ padding: 16 }} onClick={() => go('receipts')}>قبض من مشتري</button>
+        <button className="btn" style={{ padding: 16 }} onClick={() => go('payouts')}>تسديد مزارع</button>
+      </div>
+      <div className="card">
+        <h2>فواتير اليوم ({inv.length})</h2>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th className="n">الفاتورة</th><th>المزارع</th><th className="n">الشحنة</th><th className="n">السطور</th><th className="n">الخام</th><th className="n">الصافي</th></tr></thead>
+            <tbody>
+              {inv.length === 0 && <tr><td colSpan={6} className="empty">لا توجد فواتير بعد</td></tr>}
+              {inv.map((r) => (
+                <tr key={r.invoice_no + '/' + r.farmer_id}><td className="n">{r.invoice_no}</td><td>{r.farmer_name}</td><td className="n">{r.shipment_no}</td><td className="n">{r.lines}</td><td className="n">{jd(r.gross)}</td><td className="n pos">{jd(r.net)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** إدارة المزارعين والمشترين */
+export function Parties({ kind }: { kind: 'farmers' | 'buyers' }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<any[]>([]);
+  const [q, setQ] = useState('');
+  const [edit, setEdit] = useState<any>(null);
+  const load = () => api('/' + kind).then(setRows);
+  useEffect(() => { load(); setEdit(null); }, [kind]);
+  const isF = kind === 'farmers';
+  const shown = rows.filter((r) => !q || r.name.includes(q) || String(r.id) === q).slice(0, 300);
+
+  const save = async () => {
+    try {
+      const body = isF
+        ? { name: edit.name, phone: edit.phone || null, commission_rate: Number(edit.commission_rate) / 100, porterage: Number(edit.porterage), seller_fee_rate: Number(edit.seller_fee_rate || 0) / 100 }
+        : { name: edit.name, phone: edit.phone || null, buyer_fee_rate: Number(edit.buyer_fee_rate) / 100, is_internal: edit.is_internal ? 1 : 0 };
+      if (edit.id) await api(`/${kind}/${edit.id}`, { method: 'PUT', body });
+      else await api('/' + kind, { method: 'POST', body: { ...body, ...(edit.newId ? { id: Number(edit.newId) } : {}) } });
+      toast.ok('حُفظ');
+      setEdit(null); load();
+    } catch (e: any) { toast.err(e.message); }
+  };
+
+  const open = (r?: any) => setEdit(r
+    ? { ...r, commission_rate: +(r.commission_rate * 100).toFixed(2), seller_fee_rate: +((r.seller_fee_rate ?? 0) * 100).toFixed(2), buyer_fee_rate: +((r.buyer_fee_rate ?? 0) * 100).toFixed(2) }
+    : isF ? { name: '', commission_rate: 6, porterage: 1, seller_fee_rate: 0 } : { name: '', buyer_fee_rate: 2, is_internal: 0 });
+
+  return (
+    <div className="stack">
+      {toast.node}
+      <div className="page-head">
+        <div><h1>{isF ? 'المزارعون' : 'المشترون'}</h1><div className="muted">{rows.length} {isF ? 'مزارع' : 'مشترٍ'}</div></div>
+        <button className="btn primary" onClick={() => open()}>{isF ? 'مزارع جديد' : 'مشترٍ جديد'}</button>
+      </div>
+      {edit && (
+        <div className="card">
+          <h2>{edit.id ? 'تعديل' : 'إضافة'}</h2>
+          <div className="row">
+            {!edit.id && <label className="f" style={{ width: 100 }}>الرقم<input className="num" value={edit.newId ?? ''} placeholder="تلقائي" onChange={(e) => setEdit({ ...edit, newId: e.target.value })} /></label>}
+            <label className="f" style={{ flex: '2 1 220px' }}>الاسم<input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+            <label className="f" style={{ width: 150 }}>الهاتف<input className="num" value={edit.phone ?? ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
+            {isF ? (
+              <>
+                <label className="f" style={{ width: 110 }}>الكمسيون %<input className="num" value={edit.commission_rate} onChange={(e) => setEdit({ ...edit, commission_rate: e.target.value })} /></label>
+                <label className="f" style={{ width: 110 }}>العتالة (قرش)<input className="num" value={edit.porterage} onChange={(e) => setEdit({ ...edit, porterage: e.target.value })} /></label>
+                <label className="f" style={{ width: 110 }}>رسوم بائع %<input className="num" value={edit.seller_fee_rate} onChange={(e) => setEdit({ ...edit, seller_fee_rate: e.target.value })} /></label>
+              </>
+            ) : (
+              <>
+                <label className="f" style={{ width: 110 }}>رسوم المشتري %<input className="num" value={edit.buyer_fee_rate} onChange={(e) => setEdit({ ...edit, buyer_fee_rate: e.target.value })} /></label>
+                <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8 }}>
+                  <input type="checkbox" checked={!!edit.is_internal} onChange={(e) => setEdit({ ...edit, is_internal: e.target.checked })} />داخلي (لا يظهر في الكشف الخارجي)
+                </label>
+              </>
+            )}
+            <button className="btn primary" onClick={save}>حفظ</button>
+            <button className="btn" onClick={() => setEdit(null)}>إلغاء</button>
+          </div>
+          {edit.id && isF && <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>تغيير النسب يطبّق على المبيعات الجديدة فقط، ولا يغيّر الفواتير السابقة.</div>}
+        </div>
+      )}
+      <div className="row"><label className="f" style={{ width: 260 }}>بحث<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="الاسم أو الرقم" /></label></div>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th className="n">الرقم</th><th>الاسم</th><th>الهاتف</th>{isF ? <><th className="n">الكمسيون</th><th className="n">العتالة</th></> : <><th className="n">الرسوم</th><th>النوع</th></>}<th></th></tr></thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.id}><td className="n">{r.id}</td><td>{r.name}</td><td className="num">{r.phone ?? ''}</td>
+                {isF ? <><td className="n">{(r.commission_rate * 100).toFixed(0)}%</td><td className="n">{r.porterage}</td></>
+                  : <><td className="n">{(r.buyer_fee_rate * 100).toFixed(0)}%</td><td>{r.is_internal ? <span className="badge">داخلي</span> : ''}</td></>}
+                <td><button className="btn sm" onClick={() => open(r)}>تعديل</button></td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** الإعدادات والأصناف */
+export function Settings() {
+  const toast = useToast();
+  const [s, setS] = useState<any>(null);
+  const [items, setItems] = useState<any[]>([]);
+  const [newItem, setNewItem] = useState('');
+  useEffect(() => { api('/settings').then(setS); api('/items').then(setItems); }, []);
+  if (!s) return null;
+  const pct = (k: string) => +(s[k] * 100).toFixed(2);
+  const setPct = (k: string, v: string) => setS({ ...s, [k]: Number(v) / 100 });
+  const save = async () => {
+    try { setS(await api('/settings', { method: 'PUT', body: s })); toast.ok('حُفظت الإعدادات'); } catch (e: any) { toast.err(e.message); }
+  };
+  const addItem = async () => {
+    if (!newItem.trim()) return;
+    await api('/items', { method: 'POST', body: { name: newItem.trim() } });
+    setNewItem(''); setItems(await api('/items'));
+  };
+  const field = (k: string, label: string, w = 260) => (
+    <label className="f" style={{ width: w }}>{label}<input value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} /></label>
+  );
+  return (
+    <div className="stack">
+      {toast.node}
+      <div className="page-head"><div><h1>الإعدادات</h1></div><button className="btn primary" onClick={save}>حفظ</button></div>
+      <div className="card">
+        <h2>ترويسة الفواتير</h2>
+        <div className="row">{field('shop_title', 'اسم المؤسسة', 360)}{field('business_type', 'نوع العمل')}{field('market_place', 'مكان السوق')}</div>
+        <div className="row" style={{ marginTop: 10 }}>{field('phone1', 'خلوي 1', 160)}{field('phone2', 'خلوي 2', 160)}{field('office_phone', 'مكتب', 160)}{field('fax', 'فاكس', 160)}</div>
+      </div>
+      <div className="card">
+        <h2>النسب الافتراضية</h2>
+        <div className="row">
+          <label className="f" style={{ width: 170 }}>ضريبة على العمولة %<input className="num" value={pct('tax_rate')} onChange={(e) => setPct('tax_rate', e.target.value)} /></label>
+          <label className="f" style={{ width: 170 }}>رسوم المستورد %<input className="num" value={pct('import_fee_rate')} onChange={(e) => setPct('import_fee_rate', e.target.value)} /></label>
+          <label className="f" style={{ width: 170 }}>كمسيون افتراضي %<input className="num" value={pct('default_commission')} onChange={(e) => setPct('default_commission', e.target.value)} /></label>
+          <label className="f" style={{ width: 170 }}>رسوم مشترٍ افتراضية %<input className="num" value={pct('default_buyer_fee')} onChange={(e) => setPct('default_buyer_fee', e.target.value)} /></label>
+          <label className="f" style={{ width: 170 }}>وحدة العتالة (دينار)<input className="num" value={s.porterage_rate} onChange={(e) => setS({ ...s, porterage_rate: Number(e.target.value) })} /></label>
+        </div>
+        <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>أي تغيير هنا يطبّق على المبيعات الجديدة فقط؛ كل سطر بيع يحفظ النسب التي بيع بها.</div>
+      </div>
+      <div className="card">
+        <h2>الأصناف ({items.length})</h2>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <label className="f" style={{ width: 240 }}>صنف جديد<input value={newItem} onChange={(e) => setNewItem(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addItem()} /></label>
+          <button className="btn" onClick={addItem}>إضافة</button>
+        </div>
+        <div className="row" style={{ gap: 6 }}>{items.map((i) => <span key={i.id} className="badge">{i.name}</span>)}</div>
+      </div>
+    </div>
+  );
+}

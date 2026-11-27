@@ -82,8 +82,14 @@ export function buyerPrice(l: SaleLine): number {
   return gross(l) + buyerFee(l) + importFee(l);
 }
 
-/** كل القيم المشتقة لسطر واحد */
-export function lineBreakdown(l: SaleLine) {
+export type Breakdown = {
+  gross: number; commission: number; sellerFee: number; porterage: number; taxAmount: number;
+  importFee: number; buyerFee: number; netToFarmer: number; buyerPrice: number;
+};
+export const BREAKDOWN_KEYS: (keyof Breakdown)[] = ['gross', 'commission', 'sellerFee', 'porterage', 'taxAmount', 'importFee', 'buyerFee', 'netToFarmer', 'buyerPrice'];
+
+/** كل القيم المشتقة لسطر واحد بلا تقريب — للجمع ثم التقريب مرة واحدة مثل البرنامج القديم */
+export function lineRaw(l: SaleLine): Breakdown {
   const g = gross(l);
   const com = g * nz(l.commission_rate);
   const sf = g * nz(l.seller_fee_rate);
@@ -92,16 +98,27 @@ export function lineBreakdown(l: SaleLine) {
   const imp = g * nz(l.import_fee_rate);
   const bf = g * nz(l.buyer_fee_rate);
   return {
-    gross: money(g),
-    commission: money(com),
-    sellerFee: money(sf),
-    porterage: money(port),
-    taxAmount: money(tax),
-    importFee: money(imp),
-    buyerFee: money(bf),
-    netToFarmer: money(g - com - sf - port - nz(l.wages) - nz(l.wages2) - tax + imp),
-    buyerPrice: money(g + bf + imp),
+    gross: g, commission: com, sellerFee: sf, porterage: port, taxAmount: tax, importFee: imp, buyerFee: bf,
+    netToFarmer: g - com - sf - port - nz(l.wages) - nz(l.wages2) - tax + imp,
+    buyerPrice: g + bf + imp,
   };
+}
+
+/** كل القيم المشتقة لسطر واحد، مقرّبة للعرض */
+export function lineBreakdown(l: SaleLine): Breakdown {
+  const r = lineRaw(l);
+  const out = {} as Breakdown;
+  for (const k of BREAKDOWN_KEYS) out[k] = money(r[k]);
+  return out;
+}
+
+/** مجموع عدة سطور: يجمع القيم غير المقرّبة ثم يقرّب */
+export function sumLines(lines: SaleLine[]): Breakdown {
+  const acc = {} as Breakdown;
+  for (const k of BREAKDOWN_KEYS) acc[k] = 0;
+  for (const l of lines) { const r = lineRaw(l); for (const k of BREAKDOWN_KEYS) acc[k] += r[k]; }
+  for (const k of BREAKDOWN_KEYS) acc[k] = money(acc[k]);
+  return acc;
 }
 
 /** مديونية المشتري = Σ ثمن المشتري − Σ المقبوض */

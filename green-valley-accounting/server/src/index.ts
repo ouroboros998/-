@@ -1,9 +1,12 @@
 import express from 'express';
 import cors from 'cors';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { db, initSchema, getSettings } from './db/index.js';
 import { toSaleLine } from './calc-line.js';
-import { lineBreakdown, buyerPrice, netToFarmer, money, nz } from '@gv/shared';
+import { lineBreakdown, lineRaw, sumLines, buyerPrice, netToFarmer, money, nz } from '@gv/shared';
 
 initSchema();
 
@@ -237,49 +240,110 @@ app.get('/api/reports/farmer/:id', (req, res) => {
     entitlement: money(totalNet - totalOut),
   });
 });
-// كشف التحصيل: مديونية كل مشتري
+// كشف التحصيل: مديونية كل مشتري (حتى تاريخ اختياري)
 app.get('/api/reports/collection', (req, res) => {
   const externalOnly = req.query.external === '1';
-  const buyers = db.prepare('SELECT * FROM buyers').all() as any[];
-  const rows = buyers
+  const to = String(req.query.to ?? '9999-12-31');
+  const sums = new Map<number, number>();
+  for (const l of db.prepare('SELECT * FROM sale_lines WHERE date <= ?').all(to) as any[])
+    sums.set(l.buyer_id, (sums.get(l.buyer_id) ?? 0) + buyerPrice(toSaleLine(l)));
+  for (const p of db.prepare('SELECT buyer_id, SUM(amount) s FROM buyer_payments WHERE date <= ? GROUP BY buyer_id').all(to) as any[])
+    sums.set(p.buyer_id, (sums.get(p.buyer_id) ?? 0) - nz(p.s));
+  const rows = (db.prepare('SELECT * FROM buyers').all() as any[])
     .filter((b) => !externalOnly || !b.is_internal)
-    .map((b) => {
-      const lines = db.prepare('SELECT * FROM sale_lines WHERE buyer_id=?').all(b.id) as any[];
-      const paid = (db.prepare('SELECT COALESCE(SUM(amount),0) s FROM buyer_payments WHERE buyer_id=?').get(b.id) as any).s;
-      const debt = lines.reduce((s, l) => s + buyerPrice(toSaleLine(l)), 0) - nz(paid);
-      return { id: b.id, name: b.name, debt: money(debt) };
-    })
+    .map((b) => ({ id: b.id, name: b.name, phone: b.phone, debt: money(sums.get(b.id) ?? 0) }))
     .filter((r) => Math.abs(r.debt) > 0.01)
     .sort((a, b) => b.debt - a.debt);
   ok(res, rows);
 });
 // استحقاقات كل المزارعين
-app.get('/api/reports/entitlements', (_req, res) => {
-  const farmers = db.prepare('SELECT * FROM farmers').all() as any[];
-  const rows = farmers
-    .map((f) => {
-      const lines = db.prepare('SELECT * FROM sale_lines WHERE farmer_id=?').all(f.id) as any[];
-      const out = (db.prepare('SELECT COALESCE(SUM(amount),0) s FROM farmer_payouts WHERE farmer_id=?').get(f.id) as any).s;
-      const net = lines.reduce((s, l) => s + netToFarmer(toSaleLine(l)), 0);
-      return { id: f.id, name: f.name, entitlement: money(net - nz(out)) };
-    })
+app.get('/api/reports/entitlements', (req, res) => {
+  const to = String(req.query.to ?? '9999-12-31');
+  const sums = new Map<number, number>();
+  for (const l of db.prepare('SELECT * FROM sale_lines WHERE date <= ?').all(to) as any[])
+    sums.set(l.farmer_id, (sums.get(l.farmer_id) ?? 0) + netToFarmer(toSaleLine(l)));
+  for (const p of db.prepare('SELECT farmer_id, SUM(amount) s FROM farmer_payouts WHERE date <= ? GROUP BY farmer_id').all(to) as any[])
+    sums.set(p.farmer_id, (sums.get(p.farmer_id) ?? 0) - nz(p.s));
+  const rows = (db.prepare('SELECT * FROM farmers').all() as any[])
+    .map((f) => ({ id: f.id, name: f.name, phone: f.phone, entitlement: money(sums.get(f.id) ?? 0) }))
     .filter((r) => Math.abs(r.entitlement) > 0.01)
     .sort((a, b) => b.entitlement - a.entitlement);
   ok(res, rows);
+});
+// فاتورة المزارع: رقم الفاتورة التالي/الحالي لمزارع وشحنة
+app.get('/api/invoices/resolve', (req, res) => {
+  const farmerId = Number(req.query.farmer_id);
+  const shipNo = Number(req.query.shipment_no);
+  const existing = db.prepare('SELECT invoice_no FROM sale_lines WHERE farmer_id=? AND shipment_no=? AND invoice_no IS NOT NULL ORDER BY id DESC LIMIT 1').get(farmerId, shipNo) as any;
+  if (existing) return ok(res, { invoice_no: existing.invoice_no, isNew: false });
+  const max = (db.prepare('SELECT MAX(invoice_no) m FROM sale_lines').get() as any).m ?? 0;
+  ok(res, { invoice_no: max + 1, isNew: true });
+});
+app.get('/api/reports/invoice/:farmerId/:invoiceNo', (req, res) => {
+  const fid = Number(req.params.farmerId), inv = Number(req.params.invoiceNo);
+  const raw = db.prepare(`SELECT s.*, b.name AS buyer_name FROM sale_lines s LEFT JOIN buyers b ON b.id=s.buyer_id
+    WHERE s.farmer_id=? AND s.invoice_no=? ORDER BY s.id`).all(fid, inv) as any[];
+  // المجاميع من السطور الخام قبل دمج قيم العرض (porterage في السطر = نسبة، وفي العرض = مبلغ)
+  const t = {
+    ...sumLines(raw.map(toSaleLine)),
+    wages: money(raw.reduce((s, l) => s + nz(l.wages), 0)),
+    wages2: money(raw.reduce((s, l) => s + nz(l.wages2), 0)),
+    boxes: raw.reduce((s, l) => s + nz(l.qty) + nz(l.qty_info), 0),
+  };
+  const lines = raw.map((l) => ({ ...l, porterage_value: l.porterage, ...lineBreakdown(toSaleLine(l)) }));
+  ok(res, { farmer: db.prepare('SELECT * FROM farmers WHERE id=?').get(fid), invoice_no: inv, date: lines[0]?.date ?? null, shipment_no: lines[0]?.shipment_no ?? null, lines, totals: t, settings: getSettings() });
+});
+// فواتير يوم أو مدة
+app.get('/api/invoices', (req, res) => {
+  const from = String(req.query.from ?? new Date().toISOString().slice(0, 10));
+  const to = String(req.query.to ?? from);
+  const lines = db.prepare(`SELECT s.*, f.name AS farmer_name FROM sale_lines s LEFT JOIN farmers f ON f.id=s.farmer_id
+    WHERE s.date BETWEEN ? AND ? AND s.invoice_no IS NOT NULL`).all(from, to) as any[];
+  const map = new Map<string, any>();
+  for (const l of lines) {
+    const k = l.invoice_no + '/' + l.farmer_id;
+    const b = lineRaw(toSaleLine(l));
+    const cur = map.get(k) ?? { invoice_no: l.invoice_no, farmer_id: l.farmer_id, farmer_name: l.farmer_name, shipment_no: l.shipment_no, date: l.date, lines: 0, gross: 0, net: 0 };
+    cur.lines++; cur.gross += b.gross; cur.net += b.netToFarmer;
+    map.set(k, cur);
+  }
+  ok(res, [...map.values()].map((r) => ({ ...r, gross: money(r.gross), net: money(r.net) })).sort((a, b) => b.invoice_no - a.invoice_no));
+});
+// القبض والسحب حسب التاريخ
+app.get('/api/payments', (req, res) => {
+  const date = String(req.query.date ?? new Date().toISOString().slice(0, 10));
+  ok(res, db.prepare(`SELECT p.*, b.name AS buyer_name FROM buyer_payments p LEFT JOIN buyers b ON b.id=p.buyer_id WHERE p.date=? ORDER BY p.id DESC`).all(date));
+});
+app.delete('/api/payments/:id', (req, res) => { db.prepare('DELETE FROM buyer_payments WHERE id=?').run(Number(req.params.id)); ok(res, { deleted: true }); });
+app.get('/api/payouts', (req, res) => {
+  const date = String(req.query.date ?? new Date().toISOString().slice(0, 10));
+  ok(res, db.prepare(`SELECT p.*, f.name AS farmer_name FROM farmer_payouts p LEFT JOIN farmers f ON f.id=p.farmer_id WHERE p.date=? ORDER BY p.id DESC`).all(date));
+});
+app.delete('/api/payouts/:id', (req, res) => { db.prepare('DELETE FROM farmer_payouts WHERE id=?').run(Number(req.params.id)); ok(res, { deleted: true }); });
+// البضاعة المتبقية (التثبيت − المباع) لمزارع وشحنة
+app.get('/api/stock', (req, res) => {
+  const farmerId = Number(req.query.farmer_id), shipNo = Number(req.query.shipment_no);
+  const ship = db.prepare('SELECT id FROM shipments WHERE farmer_id=? AND shipment_no=?').get(farmerId, shipNo) as any;
+  const intake = ship ? db.prepare('SELECT item_name, SUM(qty) q FROM intake_lines WHERE shipment_id=? GROUP BY item_name').all(ship.id) as any[] : [];
+  const sold = db.prepare('SELECT item_name, SUM(qty + qty_info) q FROM sale_lines WHERE farmer_id=? AND shipment_no=? GROUP BY item_name').all(farmerId, shipNo) as any[];
+  const names = new Set([...intake.map((r) => r.item_name), ...sold.map((r) => r.item_name)]);
+  ok(res, [...names].map((n) => {
+    const i = nz(intake.find((r) => r.item_name === n)?.q), s = nz(sold.find((r) => r.item_name === n)?.q);
+    return { item_name: n, intake: i, sold: s, remaining: i - s };
+  }));
 });
 // ملخص اليوم
 app.get('/api/reports/daily', (req, res) => {
   const date = String(req.query.date ?? new Date().toISOString().slice(0, 10));
   const lines = db.prepare('SELECT * FROM sale_lines WHERE date=?').all(date) as any[];
-  const totalGross = lines.reduce((s, l) => s + lineBreakdown(toSaleLine(l)).gross, 0);
-  const totalCommission = lines.reduce((s, l) => s + lineBreakdown(toSaleLine(l)).commission, 0);
+  const sum = sumLines(lines.map(toSaleLine));
   const payments = (db.prepare('SELECT COALESCE(SUM(amount),0) s FROM buyer_payments WHERE date=?').get(date) as any).s;
   const payouts = (db.prepare('SELECT COALESCE(SUM(amount),0) s FROM farmer_payouts WHERE date=?').get(date) as any).s;
   ok(res, {
     date,
     lineCount: lines.length,
-    totalGross: money(totalGross),
-    totalCommission: money(totalCommission),
+    totalGross: sum.gross,
+    totalCommission: sum.commission,
     payments: money(payments),
     payouts: money(payouts),
   });
@@ -289,14 +353,15 @@ app.get('/api/reports/results', (req, res) => {
   const from = String(req.query.from ?? '0000-01-01');
   const to = String(req.query.to ?? '9999-12-31');
   const lines = db.prepare('SELECT * FROM sale_lines WHERE date BETWEEN ? AND ?').all(from, to) as any[];
-  const agg = { gross: 0, commission: 0, sellerFee: 0, porterage: 0, taxAmount: 0, importFee: 0, buyerFee: 0, netToFarmer: 0, buyerPrice: 0 };
-  for (const l of lines) {
-    const b = lineBreakdown(toSaleLine(l));
-    for (const k of Object.keys(agg) as (keyof typeof agg)[]) agg[k] += b[k];
-  }
-  for (const k of Object.keys(agg) as (keyof typeof agg)[]) agg[k] = money(agg[k]);
-  ok(res, { from, to, lineCount: lines.length, ...agg });
+  ok(res, { from, to, lineCount: lines.length, ...sumLines(lines.map(toSaleLine)) });
 });
+
+// الواجهة المبنية تُخدم من نفس المنفذ (تشغيل أوفلاين بمنفذ واحد)
+const CLIENT_DIST = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
+if (existsSync(CLIENT_DIST)) {
+  app.use(express.static(CLIENT_DIST));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(join(CLIENT_DIST, 'index.html')));
+}
 
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err?.issues) return bad(res, 'بيانات غير صحيحة: ' + JSON.stringify(err.issues));
@@ -305,4 +370,4 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 const PORT = Number(process.env.PORT ?? 4000);
-app.listen(PORT, () => console.log(`الخادم يعمل على المنفذ ${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`الخادم يعمل: http://localhost:${PORT}`));
