@@ -5,6 +5,9 @@ import { requireRole } from '../auth.js';
 import { toSaleLine } from '../calc-line.js';
 import { lineBreakdown, lineRaw, sumLines, buyerPrice, netToFarmer, money, nz } from '@gv/shared';
 import { ok, bad, uid, todayStr, range } from './util.js';
+import { guardClosedDay } from './posting.js';
+
+const bodyDate = guardClosedDay((req) => (req.body?.date ? String(req.body.date) : null));
 
 /** العمل اليومي والتقارير الأساسية (بعد تسجيل الدخول) */
 export const core = Router();
@@ -134,7 +137,7 @@ core.post('/shipments', (req, res) => {
     .run(farmer_id, shipment_no, date, car_no ?? null, farm_id ?? null);
   ok(res, db.prepare('SELECT * FROM shipments WHERE id=?').get(info.lastInsertRowid));
 });
-core.post('/intake', (req, res) => {
+core.post('/intake', bodyDate, (req, res) => {
   const { shipment_id, item_name, item_id, qty, date, car_no } = req.body;
   const info = db.prepare(`INSERT INTO intake_lines (shipment_id,item_id,item_name,qty,date,car_no) VALUES (?,?,?,?,?,?)`)
     .run(shipment_id, item_id ?? null, item_name, qty, date, car_no ?? null);
@@ -190,7 +193,7 @@ const saleSchema = z.object({
   date: z.string(),
   note: z.string().optional().nullable(),
 });
-core.post('/sales', (req, res) => {
+core.post('/sales', bodyDate, (req, res) => {
   const p = saleSchema.parse(req.body);
   const s = getSettings();
   const farmer = db.prepare('SELECT * FROM farmers WHERE id=?').get(p.farmer_id) as any;
@@ -253,7 +256,7 @@ deletable('payouts', 'farmer_payouts');
 deletable('intake', 'intake_lines');
 
 /* ---------- القبض والسحب ---------- */
-core.post('/payments', (req, res) => {
+core.post('/payments', bodyDate, (req, res) => {
   const { buyer_id, amount, method, ref_no, date, note } = req.body;
   if (!Number(amount)) return bad(res, 'المبلغ مطلوب');
   const info = db.prepare(`INSERT INTO buyer_payments (buyer_id,amount,method,ref_no,date,note,created_by) VALUES (?,?,?,?,?,?,?)`)
@@ -264,7 +267,7 @@ core.get('/payments', (req, res) => {
   const date = String(req.query.date ?? todayStr());
   ok(res, db.prepare(`SELECT p.*, b.name AS buyer_name FROM buyer_payments p LEFT JOIN buyers b ON b.id=p.buyer_id WHERE p.date=? ORDER BY p.id DESC`).all(date));
 });
-core.post('/payouts', (req, res) => {
+core.post('/payouts', bodyDate, (req, res) => {
   const { farmer_id, amount, received_by, delivered_by, date, note } = req.body;
   if (!Number(amount)) return bad(res, 'المبلغ مطلوب');
   const info = db.prepare(`INSERT INTO farmer_payouts (farmer_id,amount,received_by,delivered_by,date,note,created_by) VALUES (?,?,?,?,?,?,?)`)

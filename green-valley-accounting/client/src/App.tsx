@@ -4,25 +4,31 @@ import Sales from './pages/Sales';
 import Intake from './pages/Intake';
 import { Receipts, Payouts } from './pages/Cash';
 import { Statement, Collection, Entitlements, Results, Invoices, InvoiceView } from './pages/Reports';
-import { Dashboard, Parties, Settings } from './pages/Admin';
+import { Parties, Settings } from './pages/Admin';
 import { Subsidies, Cheques, Crates, Expenses, Cash, Employees, Users, Audit } from './pages/Sections';
 import { Setup, Login } from './pages/Auth';
+import { Home } from './pages/Menu';
+import { Posting, Leftover, Daybook } from './pages/Daily';
 import { useToast } from './components';
 
 type Page =
   | 'home' | 'sales' | 'intake' | 'receipts' | 'payouts' | 'crates'
   | 'buyerStmt' | 'farmerStmt' | 'collection' | 'entitlements' | 'invoices' | 'results'
   | 'subsidies' | 'cheques' | 'expenses' | 'cash' | 'employees'
-  | 'farmers' | 'buyers' | 'settings' | 'users' | 'audit' | 'invoice';
+  | 'farmers' | 'buyers' | 'settings' | 'users' | 'audit' | 'invoice'
+  | 'posting' | 'leftover' | 'daybook' | 'edits';
 
 const NAV: { group: string; items: { id: Page; label: string; key?: string; min?: Role }[] }[] = [
   { group: 'العمل اليومي', items: [
-    { id: 'home', label: 'اليوم' },
+    { id: 'home', label: 'الرئيسية' },
     { id: 'sales', label: 'شاشة البيع', key: 'F2' },
     { id: 'intake', label: 'تثبيت البضاعة', key: 'F3' },
     { id: 'receipts', label: 'القبض من المشترين', key: 'F4' },
     { id: 'payouts', label: 'تسديد المزارعين', key: 'F6' },
     { id: 'crates', label: 'الخشب' },
+    { id: 'daybook', label: 'مراجعة اليومية' },
+    { id: 'posting', label: 'ترحيل البيانات', min: 'accountant' },
+    { id: 'edits', label: 'لوحة التعديلات', min: 'accountant' },
   ] },
   { group: 'الكشوف والتقارير', items: [
     { id: 'buyerStmt', label: 'كشف حساب مشترٍ', key: 'F7' },
@@ -30,6 +36,7 @@ const NAV: { group: string; items: { id: Page; label: string; key?: string; min?
     { id: 'collection', label: 'كشف التحصيل' },
     { id: 'entitlements', label: 'استحقاقات المزارعين' },
     { id: 'invoices', label: 'فواتير المزارعين' },
+    { id: 'leftover', label: 'كشف البيات' },
     { id: 'results', label: 'النتائج', min: 'accountant' },
   ] },
   { group: 'المحاسبة', items: [
@@ -133,7 +140,11 @@ export default function App() {
         )}
       </aside>
       <main className="main">
-        {page === 'home' && <Dashboard go={(p) => go(p as Page)} />}
+        {page === 'home' && me && <Home me={me} go={(p) => go(p as Page)} />}
+        {page === 'posting' && can(me, 'accountant') && me && <Posting me={me} />}
+        {page === 'leftover' && <Leftover settings={settings} />}
+        {page === 'daybook' && me && <Daybook me={me} editable={false} settings={settings} />}
+        {page === 'edits' && can(me, 'accountant') && me && <Daybook key="edits" me={me} editable settings={settings} />}
         {page === 'sales' && <Sales onOpenInvoice={openInvoice} canDelete={can(me, 'accountant')} />}
         {page === 'intake' && <Intake />}
         {page === 'receipts' && <Receipts canDelete={can(me, 'accountant')} />}

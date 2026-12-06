@@ -263,6 +263,14 @@ CREATE TABLE IF NOT EXISTS employee_entries (
   created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
+-- الترحيل اليومي: اليوم المرحّل يُقفل أمام مدخل البيانات، والتعديل بعده من لوحة التعديلات فقط
+CREATE TABLE IF NOT EXISTS day_closings (
+  date       TEXT PRIMARY KEY,
+  closed_by  INTEGER REFERENCES users(id),
+  closed_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  summary    TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_sale_date      ON sale_lines(date);
 CREATE INDEX IF NOT EXISTS idx_sale_farmer    ON sale_lines(farmer_id, shipment_no);
 CREATE INDEX IF NOT EXISTS idx_sale_buyer     ON sale_lines(buyer_id);

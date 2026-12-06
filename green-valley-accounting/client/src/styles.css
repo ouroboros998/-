@@ -187,3 +187,16 @@ tr.click { cursor: pointer; }
   body.print-a5 .print-head .t { font-size: 15px; }
   .print-head { border-color: #000; }
 }
+
+/* القائمة الرئيسية على طريقة البرنامج الأصلي */
+.menu-grid { display: grid; grid-template-columns: minmax(200px, 260px) minmax(240px, 1fr) 200px; gap: 12px; align-items: start; }
+.menu-col { padding: 8px; }
+.menu-title { font-size: 13px; color: var(--text-2); padding: 6px 10px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.menu-row { display: block; width: 100%; text-align: right; font: inherit; border: 0; background: none; color: var(--text); padding: 9px 12px; border-radius: 8px; cursor: pointer; }
+.menu-row:hover:not(:disabled) { background: var(--surface-2); }
+.menu-row.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.menu-row.action { border-bottom: 1px dashed var(--border); border-radius: 0; }
+.menu-row:disabled { color: var(--text-2); cursor: default; }
+.menu-quick { display: flex; flex-direction: column; gap: 8px; }
+.menu-quick .quick { padding: 12px; text-align: center; font-weight: 600; }
+@media (max-width: 860px) { .menu-grid { grid-template-columns: 1fr; } }

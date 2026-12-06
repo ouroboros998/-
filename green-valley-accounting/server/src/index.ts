@@ -7,6 +7,7 @@ import { requireAuth } from './auth.js';
 import { publicRoutes } from './routes/public.js';
 import { core } from './routes/core.js';
 import { extra } from './routes/extra.js';
+import { posting } from './routes/posting.js';
 import { bad } from './routes/util.js';
 
 initSchema();
@@ -18,6 +19,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use('/api', publicRoutes);
 app.use('/api', requireAuth, core);
 app.use('/api', requireAuth, extra);
+app.use('/api', requireAuth, posting);
 app.use('/api', (_req, res) => bad(res, 'مسار غير موجود', 404));
 
 // الواجهة المبنية تُخدم من نفس المنفذ

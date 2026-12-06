@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, jd, qn, today, yearStart, printAs } from '../api';
 import { DateRange, PartyPicker, Stat } from '../components';
+import { amountInWords } from '../../../shared/src/words.ts';
 
 /** ترويسة الشركة على الورق المطبوع */
 export function PrintHead({ settings, title, sub }: { settings: any; title: string; sub?: string }) {
@@ -292,6 +293,7 @@ export function InvoiceView({ farmerId, invoiceNo, onBack }: { farmerId: number;
             <tr><td><b>الصافي للمزارع</b></td><td className="n"><b>{jd(t.netToFarmer)}</b></td></tr>
           </tbody>
         </table>
+        <div style={{ marginTop: 10, fontWeight: 600 }}>{amountInWords(t.netToFarmer)}</div>
       </div>
     </div>
   );
