@@ -17,6 +17,12 @@ export default function Intake() {
   const rItem = useRef<HTMLInputElement>(null);
   const rQty = useRef<HTMLInputElement>(null);
 
+  // الشحنة تلقائية: شحنة اليوم إن وُجدت، وإلا التالية. تُغيَّر يدوياً للبضاعة البائتة فقط.
+  useEffect(() => {
+    if (!farmer) { setShipment(''); return; }
+    api(`/shipments/next?farmer_id=${farmer.id}&date=${date}`).then((r: any) => setShipment(String(r.shipment_no)));
+  }, [farmer, date]);
+
   const load = () => {
     if (farmer && shipment) api(`/stock?farmer_id=${farmer.id}&shipment_no=${shipment}`).then(setStock);
     else setStock([]);

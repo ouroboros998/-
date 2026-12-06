@@ -415,8 +415,8 @@ export function Users({ me }: { me: Me }) {
                   <button className="btn sm" onClick={() => update(u.id, { active: u.active ? 0 : 1 })}>{u.active ? 'إيقاف' : 'تفعيل'}</button>
                   {reset?.id === u.id ? (
                     <>
-                      <input type="password" placeholder="كلمة سر جديدة" value={reset.pw} onChange={(e) => setReset({ id: u.id, pw: e.target.value })} style={{ width: 140 }} />
-                      <button className="btn sm primary" onClick={() => { update(u.id, { password: reset.pw }); setReset(null); }}>حفظ</button>
+                      <input type="password" placeholder="كلمة سر جديدة" value={reset!.pw} onChange={(e) => setReset({ id: u.id, pw: e.target.value })} style={{ width: 140 }} />
+                      <button className="btn sm primary" onClick={() => { update(u.id, { password: reset!.pw }); setReset(null); }}>حفظ</button>
                     </>
                   ) : <button className="btn sm" onClick={() => setReset({ id: u.id, pw: '' })}>تغيير كلمة السر</button>}
                 </td>

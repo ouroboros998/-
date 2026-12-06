@@ -147,7 +147,7 @@ tx(() => {
       insOut.run(fid, sahb, str(r['إسم المستلم']), str(r['إسم المسلم']), str(r['تاريخ السحب']) ?? date);
       counts.payout++; continue;
     }
-    if (qty !== 0 || weight !== 0 || qty1 !== 0) { // سطر بيع
+    if (qty !== 0 || weight !== 0 || qty1 !== 0 || num(r['تفريغ']) !== 0) { // سطر بيع أو تفريغ (المشتري 9999)
       const fid = num(r['معرفالبائع']); const bid = num(r['معرفالمشتري']);
       ensureFarmer(fid); ensureBuyer(bid);
       const farmId = num(r['معرفالمزرعة']); ensureFarm(farmId);

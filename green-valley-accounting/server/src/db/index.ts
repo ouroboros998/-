@@ -26,8 +26,16 @@ export function initSchema(): void {
   addColumn('settings', 'paper_size', "TEXT NOT NULL DEFAULT 'A4'");
   addColumn('items', 'returnable', 'INTEGER NOT NULL DEFAULT 0');
   db.prepare(`INSERT OR IGNORE INTO settings (id) VALUES (1)`).run();
+  // قاعدة شركة قائمة (منقولة من البرنامج القديم): بياناتها موجودة، فلا نعيد سؤالها
+  db.prepare(`UPDATE settings SET setup_done=1 WHERE id=1 AND setup_done=0 AND shop_title <> ''`).run();
   db.prepare(`INSERT OR IGNORE INTO farms (id, name) VALUES (0, 'بدون مزرعة')`).run();
+  // المشتري 9999: حساب «تفريغ» لصناديق تالفة أو لم تُبع أو أخذها المزارع — عدد فقط بلا سعر
+  db.prepare(`INSERT OR IGNORE INTO buyers (id, name, buyer_fee_rate, classification, is_internal) VALUES (?, 'تفريغ', 0, 1, 1)`).run(UNLOAD_BUYER);
+  db.prepare(`UPDATE buyers SET name='تفريغ', buyer_fee_rate=0, is_internal=1 WHERE id=? AND name LIKE '(غير معرّف%'`).run(UNLOAD_BUYER);
 }
+
+/** رقم المشتري الخاص بالتفريغ (كما في البرنامج القديم) */
+export const UNLOAD_BUYER = 9999;
 
 export function getSettings() {
   return db.prepare('SELECT * FROM settings WHERE id = 1').get() as Record<string, any>;

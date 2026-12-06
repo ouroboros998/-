@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { db, getSettings, audit } from '../db/index.js';
+import { db, getSettings, audit, UNLOAD_BUYER } from '../db/index.js';
 import { requireRole } from '../auth.js';
 import { toSaleLine } from '../calc-line.js';
 import { lineBreakdown, lineRaw, sumLines, buyerPrice, netToFarmer, money, nz } from '@gv/shared';
@@ -54,6 +54,9 @@ function partyRoutes(table: 'farmers' | 'buyers') {
       : db.prepare(`SELECT * FROM ${table} ORDER BY name`).all();
     ok(res, rows);
   });
+  core.get(`/${table}/next-id`, (_req, res) => {
+    ok(res, { id: ((db.prepare(`SELECT MAX(id) m FROM ${table} WHERE id <> ?`).get(UNLOAD_BUYER) as any).m ?? 0) + 1 });
+  });
   // الإضافة متاحة لمدخل البيانات بالنسب الافتراضية؛ تعديل النسب للمحاسب فما فوق
   core.post('/' + table, (req, res) => {
     const p: any = schema.parse(req.body);
@@ -61,7 +64,8 @@ function partyRoutes(table: 'farmers' | 'buyers') {
     if (table === 'farmers') p.commission_rate = req.user!.role === 'entry' || p.commission_rate === undefined ? s.default_commission : p.commission_rate;
     else p.buyer_fee_rate = req.user!.role === 'entry' || p.buyer_fee_rate === undefined ? s.default_buyer_fee : p.buyer_fee_rate;
     if (p.id !== undefined && db.prepare(`SELECT 1 FROM ${table} WHERE id=?`).get(p.id)) return bad(res, 'هذا الرقم مستخدم');
-    const id = p.id ?? ((db.prepare(`SELECT MAX(id) m FROM ${table}`).get() as any).m ?? 0) + 1;
+    // الرقم التالي يتجاهل المشتري الخاص 9999 (التفريغ)
+    const id = p.id ?? ((db.prepare(`SELECT MAX(id) m FROM ${table} WHERE id <> ?`).get(UNLOAD_BUYER) as any).m ?? 0) + 1;
     const row = { ...p, id, phone: p.phone ?? null };
     if (table === 'farmers') {
       row.farm_id = p.farm_id ?? null;
@@ -138,11 +142,27 @@ core.post('/intake', (req, res) => {
   audit('intake_lines', Number(info.lastInsertRowid), 'insert', null, row, uid(req));
   ok(res, row);
 });
+/**
+ * رقم الشحنة التلقائي: إن كان للمزارع شحنة اليوم (تثبيت أو بيع) نكمل عليها،
+ * وإلا فالشحنة التالية. يُغيَّر يدوياً فقط لإدخال بضاعة بائتة على شحنة سابقة.
+ */
+core.get('/shipments/next', (req, res) => {
+  const farmerId = Number(req.query.farmer_id);
+  const date = String(req.query.date ?? todayStr());
+  const todayShip = db.prepare(`SELECT MAX(n) n FROM (
+      SELECT shipment_no n FROM shipments WHERE farmer_id=? AND date=?
+      UNION ALL SELECT shipment_no FROM sale_lines WHERE farmer_id=? AND date=? AND shipment_no IS NOT NULL)`).get(farmerId, date, farmerId, date) as any;
+  if (todayShip?.n) return ok(res, { shipment_no: todayShip.n, continuing: true });
+  const last = db.prepare(`SELECT MAX(n) n FROM (
+      SELECT shipment_no n FROM shipments WHERE farmer_id=?
+      UNION ALL SELECT shipment_no FROM sale_lines WHERE farmer_id=? AND shipment_no IS NOT NULL)`).get(farmerId, farmerId) as any;
+  ok(res, { shipment_no: (last?.n ?? 0) + 1, continuing: false, last: last?.n ?? null });
+});
 core.get('/stock', (req, res) => {
   const farmerId = Number(req.query.farmer_id), shipNo = Number(req.query.shipment_no);
   const ship = db.prepare('SELECT id FROM shipments WHERE farmer_id=? AND shipment_no=?').get(farmerId, shipNo) as any;
   const intake = ship ? db.prepare('SELECT item_name, SUM(qty) q FROM intake_lines WHERE shipment_id=? GROUP BY item_name').all(ship.id) as any[] : [];
-  const sold = db.prepare('SELECT item_name, SUM(qty + qty_info) q FROM sale_lines WHERE farmer_id=? AND shipment_no=? GROUP BY item_name').all(farmerId, shipNo) as any[];
+  const sold = db.prepare('SELECT item_name, SUM(qty + qty_info + unloaded) q FROM sale_lines WHERE farmer_id=? AND shipment_no=? GROUP BY item_name').all(farmerId, shipNo) as any[];
   const names = new Set([...intake.map((r) => r.item_name), ...sold.map((r) => r.item_name)]);
   ok(res, [...names].map((n) => {
     const i = nz(intake.find((r) => r.item_name === n)?.q), s = nz(sold.find((r) => r.item_name === n)?.q);
@@ -177,6 +197,12 @@ core.post('/sales', (req, res) => {
   const buyer = db.prepare('SELECT * FROM buyers WHERE id=?').get(p.buyer_id) as any;
   if (!farmer) return bad(res, 'المزارع غير موجود');
   if (!buyer) return bad(res, 'المشتري غير موجود');
+  if (p.buyer_id === UNLOAD_BUYER) {
+    // تفريغ: العدد في خانة التفريغ فقط، بلا سعر ولا وزن، فلا يدخل في أي حساب مالي
+    const n = p.unloaded || p.qty || p.qty_info;
+    if (!n) return bad(res, 'أدخل عدد الصناديق المفرّغة');
+    Object.assign(p, { unloaded: n, qty: 0, qty_info: 0, weight: 0, price: 0, wages: 0, wages2: 0, mode: 'piece' });
+  } else if (!p.price) return bad(res, 'أدخل السعر');
   const isImport = p.mode === 'import_piece' || p.mode === 'import_weight';
   const row = {
     ...p,

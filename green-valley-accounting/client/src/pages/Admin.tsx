@@ -50,7 +50,7 @@ export function Dashboard({ go }: { go: (page: string) => void }) {
 }
 
 /** إدارة المزارعين والمشترين */
-export function Parties({ kind }: { kind: 'farmers' | 'buyers' }) {
+export function Parties({ kind, canEdit }: { kind: 'farmers' | 'buyers'; canEdit: boolean }) {
   const toast = useToast();
   const [rows, setRows] = useState<any[]>([]);
   const [q, setQ] = useState('');
@@ -90,15 +90,15 @@ export function Parties({ kind }: { kind: 'farmers' | 'buyers' }) {
             {!edit.id && <label className="f" style={{ width: 100 }}>الرقم<input className="num" value={edit.newId ?? ''} placeholder="تلقائي" onChange={(e) => setEdit({ ...edit, newId: e.target.value })} /></label>}
             <label className="f" style={{ flex: '2 1 220px' }}>الاسم<input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
             <label className="f" style={{ width: 150 }}>الهاتف<input className="num" value={edit.phone ?? ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></label>
-            {isF ? (
+            {!canEdit ? <span className="muted" style={{ paddingBottom: 8 }}>تُطبَّق النسب الافتراضية</span> : isF ? (
               <>
                 <label className="f" style={{ width: 110 }}>الكمسيون %<input className="num" value={edit.commission_rate} onChange={(e) => setEdit({ ...edit, commission_rate: e.target.value })} /></label>
                 <label className="f" style={{ width: 110 }}>العتالة (قرش)<input className="num" value={edit.porterage} onChange={(e) => setEdit({ ...edit, porterage: e.target.value })} /></label>
-                <label className="f" style={{ width: 110 }}>رسوم بائع %<input className="num" value={edit.seller_fee_rate} onChange={(e) => setEdit({ ...edit, seller_fee_rate: e.target.value })} /></label>
+                <label className="f" style={{ width: 110 }}>رسوم البلدية %<input className="num" value={edit.seller_fee_rate} onChange={(e) => setEdit({ ...edit, seller_fee_rate: e.target.value })} /></label>
               </>
             ) : (
               <>
-                <label className="f" style={{ width: 110 }}>رسوم المشتري %<input className="num" value={edit.buyer_fee_rate} onChange={(e) => setEdit({ ...edit, buyer_fee_rate: e.target.value })} /></label>
+                <label className="f" style={{ width: 110 }}>رسوم البلدية %<input className="num" value={edit.buyer_fee_rate} onChange={(e) => setEdit({ ...edit, buyer_fee_rate: e.target.value })} /></label>
                 <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8 }}>
                   <input type="checkbox" checked={!!edit.is_internal} onChange={(e) => setEdit({ ...edit, is_internal: e.target.checked })} />داخلي (لا يظهر في الكشف الخارجي)
                 </label>
@@ -119,7 +119,7 @@ export function Parties({ kind }: { kind: 'farmers' | 'buyers' }) {
               <tr key={r.id}><td className="n">{r.id}</td><td>{r.name}</td><td className="num">{r.phone ?? ''}</td>
                 {isF ? <><td className="n">{(r.commission_rate * 100).toFixed(0)}%</td><td className="n">{r.porterage}</td></>
                   : <><td className="n">{(r.buyer_fee_rate * 100).toFixed(0)}%</td><td>{r.is_internal ? <span className="badge">داخلي</span> : ''}</td></>}
-                <td><button className="btn sm" onClick={() => open(r)}>تعديل</button></td></tr>
+                <td>{canEdit && <button className="btn sm" onClick={() => open(r)}>تعديل</button>}</td></tr>
             ))}
           </tbody>
         </table>
@@ -166,6 +166,9 @@ export function Settings() {
           <label className="f" style={{ width: 170 }}>كمسيون افتراضي %<input className="num" value={pct('default_commission')} onChange={(e) => setPct('default_commission', e.target.value)} /></label>
           <label className="f" style={{ width: 170 }}>رسوم مشترٍ افتراضية %<input className="num" value={pct('default_buyer_fee')} onChange={(e) => setPct('default_buyer_fee', e.target.value)} /></label>
           <label className="f" style={{ width: 170 }}>وحدة العتالة (دينار)<input className="num" value={s.porterage_rate} onChange={(e) => setS({ ...s, porterage_rate: Number(e.target.value) })} /></label>
+          <label className="f" style={{ width: 140 }}>ورق الطباعة
+            <select value={s.paper_size} onChange={(e) => setS({ ...s, paper_size: e.target.value })}><option value="A4">A4</option><option value="A5">A5</option></select>
+          </label>
         </div>
         <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>أي تغيير هنا يطبّق على المبيعات الجديدة فقط؛ كل سطر بيع يحفظ النسب التي بيع بها.</div>
       </div>
@@ -175,7 +178,13 @@ export function Settings() {
           <label className="f" style={{ width: 240 }}>صنف جديد<input value={newItem} onChange={(e) => setNewItem(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addItem()} /></label>
           <button className="btn" onClick={addItem}>إضافة</button>
         </div>
-        <div className="row" style={{ gap: 6 }}>{items.map((i) => <span key={i.id} className="badge">{i.name}</span>)}</div>
+        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>اضغط على الصنف لجعل عبواته «خشب مسترد» (تُحسب على المشتري في قسم الخشب).</div>
+        <div className="row" style={{ gap: 6 }}>{items.map((i) => (
+          <button key={i.id} className={'badge ' + (i.returnable ? 'acc' : '')} style={{ border: 0, cursor: 'pointer' }}
+            onClick={async () => { await api('/items/' + i.id, { method: 'PUT', body: { returnable: !i.returnable } }); setItems(await api('/items')); }}>
+            {i.name}{i.returnable ? ' · خشب' : ''}
+          </button>
+        ))}</div>
       </div>
     </div>
   );

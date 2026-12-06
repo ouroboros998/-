@@ -11,11 +11,14 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'import_weight', label: 'مستورد وزن' },
 ];
 
-export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: number, invoiceNo: number) => void }) {
+const UNLOAD_BUYER = 9999;
+
+export default function Sales({ onOpenInvoice, canDelete }: { onOpenInvoice: (farmerId: number, invoiceNo: number) => void; canDelete: boolean }) {
   const toast = useToast();
   const [date, setDate] = useState(today());
   const [farmer, setFarmer] = useState<any>(null);
   const [shipment, setShipment] = useState('');
+  const [shipHint, setShipHint] = useState('');
   const [invoiceNo, setInvoiceNo] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('piece');
   const [settings, setSettings] = useState<any>(null);
@@ -44,6 +47,17 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
 
   const byWeight = mode === 'weight' || mode === 'import_weight';
   const isImport = mode === 'import_piece' || mode === 'import_weight';
+  // المشتري 9999 = تفريغ صناديق (تالفة، لم تُبع، أخذها المزارع): عدد فقط بلا سعر
+  const isUnload = buyer?.id === UNLOAD_BUYER;
+
+  // رقم الشحنة تلقائي عند اختيار المزارع؛ يُغيَّر يدوياً فقط لبضاعة بائتة من شحنة سابقة
+  useEffect(() => {
+    if (!farmer) { setShipment(''); setShipHint(''); return; }
+    api(`/shipments/next?farmer_id=${farmer.id}&date=${date}`).then((r: any) => {
+      setShipment(String(r.shipment_no));
+      setShipHint(r.continuing ? 'شحنة اليوم' : r.last ? `جديدة (السابقة ${r.last})` : 'أول شحنة');
+    });
+  }, [farmer, date]);
 
   useEffect(() => { api('/settings').then(setSettings); }, []);
 
@@ -86,15 +100,22 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
     if (!shipment) return toast.err('أدخل رقم الشحنة');
     if (!buyer) return toast.err('اختر المشتري');
     if (!item) return toast.err('اختر الصنف');
-    if (!Number(price)) return toast.err('أدخل السعر');
-    if (byWeight ? !Number(weight) : !Number(qty)) return toast.err(byWeight ? 'أدخل الوزن' : 'أدخل العدد');
-    const boxes = byWeight ? Number(qtyInfo) || 0 : Number(qty) || 0;
+    if (isUnload) {
+      if (!Number(qty)) return toast.err('أدخل عدد الصناديق المفرّغة');
+    } else {
+      if (!Number(price)) return toast.err('أدخل السعر');
+      if (byWeight ? !Number(weight) : !Number(qty)) return toast.err(byWeight ? 'أدخل الوزن' : 'أدخل العدد');
+    }
+    const boxes = isUnload ? Number(qty) || 0 : byWeight ? Number(qtyInfo) || 0 : Number(qty) || 0;
     const rem = remainingFor(item.name);
     if (rem !== undefined && boxes > rem && !confirm(`المتبقي من ${item.name} في هذه الشحنة ${rem} عبوة فقط. هل تريد الحفظ؟`)) return;
     try {
       await api('/sales', {
         method: 'POST',
-        body: {
+        body: isUnload ? {
+          invoice_no: invoiceNo, farmer_id: farmer.id, shipment_no: Number(shipment), buyer_id: buyer.id,
+          item_id: item.id, item_name: item.name, mode: 'piece', unloaded: Number(qty), date,
+        } : {
           invoice_no: invoiceNo, farmer_id: farmer.id, shipment_no: Number(shipment), buyer_id: buyer.id,
           item_id: item.id, item_name: item.name, mode,
           qty: byWeight ? 0 : Number(qty), qty_info: byWeight ? Number(qtyInfo) || 0 : 0,
@@ -134,7 +155,8 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
             <PartyPicker kind="farmers" value={farmer} onChange={setFarmer} placeholder="الاسم أو الرقم" autoFocus onEnter={() => rShip.current?.focus()} />
           </label>
           <label className="f" style={{ width: 100 }}>الشحنة
-            <input ref={rShip} className="num" inputMode="numeric" value={shipment} onChange={(e) => setShipment(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => enterNext(e, rBuyer)} />
+            <input ref={rShip} className="num" inputMode="numeric" value={shipment} onChange={(e) => { setShipment(e.target.value.replace(/\D/g, '')); setShipHint('يدوي: بضاعة بائتة'); }} onKeyDown={(e) => enterNext(e, rBuyer)} />
+            {shipHint && <small className="muted" style={{ fontSize: 11 }}>{shipHint}</small>}
           </label>
           <div className="f" style={{ minWidth: 110 }}><span className="f">رقم الفاتورة</span>
             <div className="num" style={{ fontSize: 20, fontWeight: 700, paddingTop: 4 }}>{invoiceNo ?? '—'}</div>
@@ -155,9 +177,13 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
             <PartyPicker kind="buyers" value={buyer} onChange={setBuyer} inputRef={rBuyer} placeholder="الاسم أو الرقم" onEnter={() => rItem.current?.focus()} />
           </label>
           <label className="f" style={{ flex: '1 1 150px' }}>الصنف
-            <PartyPicker kind="items" value={item} onChange={setItem} inputRef={rItem} onEnter={() => (byWeight ? rQtyInfo : rQty).current?.focus()} />
+            <PartyPicker kind="items" value={item} onChange={setItem} inputRef={rItem} onEnter={() => (byWeight && !isUnload ? rQtyInfo : rQty).current?.focus()} />
           </label>
-          {!byWeight ? (
+          {isUnload ? (
+            <label className="f" style={{ width: 150 }}>عدد الصناديق المفرّغة
+              <input ref={rQty} className="num" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => enterNext(e, undefined, save)} />
+            </label>
+          ) : !byWeight ? (
             <label className="f" style={{ width: 90 }}>العدد
               <input ref={rQty} className="num" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => enterNext(e, rPrice)} />
             </label>
@@ -171,7 +197,7 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
               </label>
             </>
           )}
-          <label className="f" style={{ width: 100 }}>السعر
+          {!isUnload && <><label className="f" style={{ width: 100 }}>السعر
             <input ref={rPrice} className="num" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} onKeyDown={(e) => enterNext(e, undefined, save)} />
           </label>
           <label className="f" style={{ width: 90 }}>أجور
@@ -179,7 +205,7 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
           </label>
           <label className="f" style={{ width: 90 }}>أجور 2
             <input className="num" inputMode="decimal" value={wages2} onChange={(e) => setWages2(e.target.value)} onKeyDown={(e) => enterNext(e, undefined, save)} />
-          </label>
+          </label></>}
           <button className="btn primary" onClick={save}>حفظ السطر</button>
         </div>
         {item && remainingFor(item.name) !== undefined && (
@@ -187,7 +213,8 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
             المتبقي من {item.name} في الشحنة {shipment}: <b className="num">{remainingFor(item.name)}</b> عبوة
           </div>
         )}
-        {preview && (
+        {isUnload && <div className="alert warn" style={{ marginTop: 10 }}>تفريغ: الصناديق تُخصم من بضاعة الشحنة بلا سعر ولا أي أثر مالي (تالفة، لم تُبع، أو أخذها المزارع).</div>}
+        {preview && !isUnload && (
           <div className="row muted" style={{ marginTop: 10, fontSize: 13, gap: 18 }}>
             <span>الخام <b className="num">{jd(preview.gross)}</b></span>
             <span>العمولة <b className="num">{jd(preview.commission)}</b></span>
@@ -210,7 +237,7 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
               <tr key={l.id}>
                 <td>{l.buyer_id} - {l.buyer_name}</td>
                 <td>{l.item_name} {l.import_fee_rate ? <span className="badge acc">مستورد</span> : null}</td>
-                <td className="n">{qn(l.qty || l.qty_info)}</td>
+                <td className="n">{l.unloaded ? <span className="badge">تفريغ {qn(l.unloaded)}</span> : qn(l.qty || l.qty_info)}</td>
                 <td className="n">{qn(l.weight)}</td>
                 <td className="n">{jd(l.price)}</td>
                 <td className="n">{jd(l.gross)}</td>
@@ -219,7 +246,7 @@ export default function Sales({ onOpenInvoice }: { onOpenInvoice: (farmerId: num
                 <td className="n">{jd(l.porterage)}</td>
                 <td className="n">{jd((l.wages || 0) + (l.wages2 || 0))}</td>
                 <td className="n pos">{jd(l.netToFarmer)}</td>
-                <td><button className="btn sm danger" onClick={() => del(l.id)}>حذف</button></td>
+                <td>{canDelete && <button className="btn sm danger" onClick={() => del(l.id)}>حذف</button>}</td>
               </tr>
             ))}
           </tbody>

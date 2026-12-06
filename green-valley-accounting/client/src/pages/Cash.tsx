@@ -3,7 +3,7 @@ import { api, jd, today } from '../api';
 import { PartyPicker, enterNext, useToast } from '../components';
 
 /** القبض من المشترين */
-export function Receipts() {
+export function Receipts({ canDelete }: { canDelete: boolean }) {
   const toast = useToast();
   const [date, setDate] = useState(today());
   const [buyer, setBuyer] = useState<any>(null);
@@ -63,7 +63,7 @@ export function Receipts() {
             {list.length === 0 && <tr><td colSpan={4} className="empty">لا توجد دفعات في هذا اليوم</td></tr>}
             {list.map((p) => (
               <tr key={p.id}><td>{p.buyer_id} - {p.buyer_name}</td><td>{p.method === 'cheque' ? 'شيك ' + (p.ref_no ?? '') : 'نقد'}</td>
-                <td className="n">{jd(p.amount)}</td><td><button className="btn sm danger" onClick={() => del(p.id)}>حذف</button></td></tr>
+                <td className="n">{jd(p.amount)}</td><td>{canDelete && <button className="btn sm danger" onClick={() => del(p.id)}>حذف</button>}</td></tr>
             ))}
           </tbody>
           {list.length > 0 && <tfoot><tr><td colSpan={2}>مجموع مقبوضات اليوم ({list.length})</td><td className="n">{jd(total)}</td><td></td></tr></tfoot>}
@@ -74,7 +74,7 @@ export function Receipts() {
 }
 
 /** سحوبات المزارعين (التسديد) */
-export function Payouts() {
+export function Payouts({ canDelete }: { canDelete: boolean }) {
   const toast = useToast();
   const [date, setDate] = useState(today());
   const [farmer, setFarmer] = useState<any>(null);
@@ -137,7 +137,7 @@ export function Payouts() {
             {list.length === 0 && <tr><td colSpan={5} className="empty">لا توجد سحوبات في هذا اليوم</td></tr>}
             {list.map((p) => (
               <tr key={p.id}><td>{p.farmer_id} - {p.farmer_name}</td><td>{p.received_by}</td><td>{p.delivered_by}</td>
-                <td className="n">{jd(p.amount)}</td><td><button className="btn sm danger" onClick={() => del(p.id)}>حذف</button></td></tr>
+                <td className="n">{jd(p.amount)}</td><td>{canDelete && <button className="btn sm danger" onClick={() => del(p.id)}>حذف</button>}</td></tr>
             ))}
           </tbody>
           {list.length > 0 && <tfoot><tr><td colSpan={3}>مجموع سحوبات اليوم ({list.length})</td><td className="n">{jd(total)}</td><td></td></tr></tfoot>}
