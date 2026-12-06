@@ -23,6 +23,13 @@ export default function App() {
   const [party, setParty] = useState<any>(null);
   const [inv, setInv] = useState<{ farmerId: number; invoiceNo: number } | null>(null);
   const [now, setNow] = useState(new Date());
+  const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(() => { try { return (localStorage.getItem('mizan_theme') as any) || 'auto'; } catch { return 'auto'; } });
+  useEffect(() => {
+    if (theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('mizan_theme', theme); } catch { /* */ }
+  }, [theme]);
+  const THEME_NEXT = { auto: 'light', light: 'dark', dark: 'auto' } as const;
+  const THEME_LABEL = { auto: 'تلقائي حسب ويندوز', light: 'فاتح', dark: 'غامق' };
   const toast = useToast();
 
   const start = async () => {
@@ -142,12 +149,21 @@ export default function App() {
 
       <div className="content">
         <header className="topbar no-print">
-          <div className="crumb">
-            {inv ? <>فواتير المزارعين › <b>فاتورة <span className="num">{inv.invoiceNo}</span></b></>
-              : section.tabs.length > 1 ? <>{section.label} › <b>{tab.label}</b></> : <b>{section.label}</b>}
-          </div>
+          {inv ? <div className="crumb">فواتير المزارعين › <b>فاتورة <span className="num">{inv.invoiceNo}</span></b></div> : <h1 className="sec-title">{section.label}</h1>}
+          {!inv && section.tabs.length > 1 && (
+            <div className="tabs top-tabs">
+              {section.tabs.map((t, i) => (
+                <button key={t.label} className={t === tab ? 'on' : ''} onClick={() => { setParty(null); setTabIdx(i); }}>
+                  {t.label}{t.key && <span className="muted" style={{ fontSize: 10.5, marginInlineStart: 6 }}>{t.key}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           <span className="spacer" />
           <span className="chip num">{dateLabel}</span>
+          <button className="icon-btn theme-btn" title={'المظهر: ' + THEME_LABEL[theme] + ' (اضغط للتغيير)'} onClick={() => setTheme(THEME_NEXT[theme])}>
+            <Icon name={theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'auto'} /><span>{THEME_LABEL[theme] === 'تلقائي حسب ويندوز' ? 'تلقائي' : THEME_LABEL[theme]}</span>
+          </button>
           <button className="icon-btn" title="التنبيهات" onClick={() => go('dashboard')}><Icon name="bell" /></button>
         </header>
         <main className="main">
@@ -155,16 +171,7 @@ export default function App() {
             <InvoiceView farmerId={inv.farmerId} invoiceNo={inv.invoiceNo} onBack={() => setInv(null)} />
           ) : (
             <>
-              {section.tabs.length > 1 && (
-                <div className="tabs no-print">
-                  {section.tabs.map((t, i) => (
-                    <button key={t.label} className={t === tab ? 'on' : ''} onClick={() => { setParty(null); setTabIdx(i); }}>
-                      {t.label}{t.key && <span className="muted" style={{ fontSize: 10.5, marginInlineStart: 6 }}>{t.key}</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div key={section.id + '/' + tab.label}>{page(tab)}</div>
+              <div className="page" key={section.id + '/' + tab.label}>{page(tab)}</div>
             </>
           )}
         </main>

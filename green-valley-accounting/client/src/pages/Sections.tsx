@@ -111,10 +111,10 @@ export function Cheques() {
   const del = async (id: number) => { if (confirmDel('هذا الشيك')) { await api('/cheques/' + id, { method: 'DELETE' }); load(); } };
   const due = rows.filter((r) => !r.cash_date && r.date <= today());
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>الشيكات</h1><div className="muted">تاريخ الشيك هو تاريخ الاستحقاق</div></div></div>
-      <div className="card">
+      <div className="card side-form">
         <div className="row">
           <label className="f" style={{ width: 110 }}>رقم الشيك<input className="num" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></label>
           <label className="f" style={{ width: 120 }}>المبلغ<input className="num" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
@@ -168,10 +168,10 @@ export function Crates() {
   const del = async (id: number) => { if (confirmDel('هذا الإرجاع')) { await api('/crates/returns/' + id, { method: 'DELETE' }); load(); } };
   const owed = buyer ? balances.find((b) => b.id === buyer.id)?.balance ?? 0 : null;
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>الخشب</h1><div className="muted">العبوات المستردة على المشترين. حدّد الأصناف التي عبواتها مستردة من الإعدادات.</div></div></div>
-      <div className="card">
+      <div className="card side-form">
         <div className="row">
           <label className="f" style={{ width: 150 }}>التاريخ<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label className="f" style={{ flex: '2 1 240px' }}>المشتري<PartyPicker kind="buyers" value={buyer} onChange={setBuyer} autoFocus placeholder="الاسم أو الرقم" onEnter={() => rQty.current?.focus()} /></label>
@@ -220,10 +220,10 @@ export function Expenses() {
   const byName = new Map<string, number>();
   for (const r of rows) byName.set(r.name, (byName.get(r.name) ?? 0) + r.amount);
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>المصاريف</h1></div><button className="btn no-print" onClick={() => window.print()}>طباعة</button></div>
-      <div className="card no-print">
+      <div className="card side-form no-print">
         <div className="row">
           <label className="f" style={{ width: 150 }}>التاريخ<input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
           <label className="f" style={{ flex: '2 1 240px' }}>البيان<input autoFocus list="exp-names" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="مثال: كهرباء، أجرة محل" /></label>
@@ -270,11 +270,11 @@ export function Cash() {
   };
   const del = async (id: number) => { if (confirmDel('هذه الحركة')) { await api('/cash/' + id, { method: 'DELETE' }); load(); } };
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>الصندوق</h1><div className="muted">رأس المال والبنك والنقد، والرسوم والضريبة المدفوعة للجهات الرسمية</div></div></div>
       {d && <div className="grid g3">{Object.keys(CASH_LABEL).map((k) => <Stat key={k} label={CASH_LABEL[k]} value={jd(d.totals[k])} />)}</div>}
-      <div className="card">
+      <div className="card side-form">
         <div className="row">
           <label className="f" style={{ width: 170 }}>النوع<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(CASH_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="f" style={{ width: 130 }}>المبلغ<input className="num" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
@@ -320,10 +320,10 @@ export function Employees() {
   const toggle = async (e: any) => { await api('/employees/' + e.id, { method: 'PUT', body: { active: e.active ? 0 : 1 } }); load(); };
   const del = async (id: number) => { if (confirmDel('هذه الحركة')) { await api('/employee-entries/' + id, { method: 'DELETE' }); load(); } };
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>الموظفون</h1><div className="muted">الرصيد = الرواتب المستحقة − السلف − الدفعات</div></div></div>
-      <div className="card">
+      <div className="card side-form">
         <div className="row">
           <label className="f" style={{ flex: '2 1 200px' }}>اسم الموظف<input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} /></label>
           <label className="f" style={{ width: 140 }}>الهاتف<input className="num" value={nf.phone} onChange={(e) => setNf({ ...nf, phone: e.target.value })} /></label>

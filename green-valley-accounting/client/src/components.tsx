@@ -53,16 +53,17 @@ export function PartyPicker(props: {
         autoFocus={props.autoFocus}
         value={text}
         placeholder={props.placeholder}
-        onFocus={(e) => { e.target.select(); setOpen(true); setHi(0); }}
+        onFocus={(e) => { e.target.select(); setHi(0); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => { setText(e.target.value); setOpen(true); setHi(0); if (!e.target.value) props.onChange(null); }}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(h + 1, matches.length - 1)); }
+          if (e.key === 'ArrowDown') { e.preventDefault(); if (!open) { setOpen(true); setHi(0); } else setHi((h) => Math.min(h + 1, matches.length - 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
           else if (e.key === 'Enter') {
             e.preventDefault();
             if (open && matches[hi]) pick(matches[hi]);
             else if (props.value) props.onEnter?.();
+            else if (matches.length === 1) pick(matches[0]);
           } else if (e.key === 'Escape') setOpen(false);
         }}
         style={{ width: '100%' }}

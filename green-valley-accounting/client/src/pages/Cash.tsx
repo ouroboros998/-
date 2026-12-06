@@ -35,10 +35,10 @@ export function Receipts({ canDelete }: { canDelete: boolean }) {
   const total = list.reduce((s, p) => s + p.amount, 0);
 
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>القبض من المشترين</h1></div></div>
-      <div className="card">
+      <div className="card side-form">
         <div className="row">
           <label className="f" style={{ width: 150 }}>التاريخ<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label className="f" style={{ flex: '2 1 240px' }}>المشتري
@@ -108,10 +108,10 @@ export function Payouts({ canDelete }: { canDelete: boolean }) {
   const total = list.reduce((s, p) => s + p.amount, 0);
 
   return (
-    <div className="stack">
+    <div className="stack split-a">
       {toast.node}
       <div className="page-head"><div><h1>تسديد المزارعين</h1></div></div>
-      <div className="card">
+      <div className="card side-form">
         <div className="row">
           <label className="f" style={{ width: 150 }}>التاريخ<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label className="f" style={{ flex: '2 1 240px' }}>المزارع

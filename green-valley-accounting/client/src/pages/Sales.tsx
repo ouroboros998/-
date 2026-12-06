@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, jd, qn, today } from '../api';
-import { PartyPicker, enterNext, useToast } from '../components';
+import { PartyPicker, enterNext, useToast, useParties } from '../components';
 import { Icon, Avatar } from '../icons';
 import { lineBreakdown } from '../../../shared/src/calc.ts';
 import { amountInWords } from '../../../shared/src/words.ts';
@@ -45,6 +45,9 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   const [pay, setPay] = useState<{ amount: string } | null>(null);
   const [editCharges, setEditCharges] = useState<{ wages: string; misc: string } | null>(null);
 
+  const [editing, setEditing] = useState<any>(null); // سطر قيد التعديل
+  const buyersList = useParties('buyers');
+  const rFarmer = useRef<HTMLInputElement>(null);
   const rShip = useRef<HTMLInputElement>(null);
   const rBuyer = useRef<HTMLInputElement>(null);
   const rItem = useRef<HTMLInputElement>(null);
@@ -65,6 +68,21 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
 
   const [allItems, setAllItems] = useState<any[]>([]);
   useEffect(() => { api('/settings').then(setSettings); api('/items').then(setAllItems); }, []);
+
+  const clearLine = () => { setQty(''); setQtyInfo(''); setWeight(''); setPrice(''); setBuyer(null); setEditing(null); };
+  const newInvoice = () => {
+    clearLine(); setFarmer(null); setItem(null); setWages(''); setMisc(''); setLines([]); setTotals(null); setStock([]);
+    setTimeout(() => rFarmer.current?.focus(), 0);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F3') { e.preventDefault(); newInvoice(); }
+      else if (e.key === 'Escape' && editing) { e.preventDefault(); clearLine(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  useEffect(() => { setTimeout(() => rFarmer.current?.focus(), 0); }, []);
 
   // المزارع → رصيده + الشحنة التلقائية
   useEffect(() => {
@@ -122,8 +140,24 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
     if (isUnload ? !Number(qty) : !Number(price)) return toast.err(isUnload ? 'أدخل عدد الصناديق المفرّغة' : 'أدخل السعر');
     if (!isUnload && (byWeight ? !Number(weight) : !Number(qty))) return toast.err(byWeight ? 'أدخل الوزن' : 'أدخل العدد');
     const boxes = byWeight ? Number(qtyInfo) || 0 : Number(qty) || 0;
-    const rem = remainingFor(item.name);
+    const own = editing && editing.item_name === item.name ? Number(editing.unloaded || editing.qty || editing.qty_info) || 0 : 0;
+    const rem0 = remainingFor(item.name);
+    const rem = rem0 === undefined ? undefined : rem0 + own;
     if (rem !== undefined && boxes > rem && !confirm(`الباقي من ${item.name} في هذه الشحنة ${rem} عبوة فقط. هل تريد الحفظ؟`)) return;
+    if (editing) {
+      try {
+        await api('/sales/' + editing.id, {
+          method: 'PUT',
+          body: isUnload
+            ? { buyer_id: UNLOAD_BUYER.id, item_id: item.id ?? null, item_name: item.name, unloaded: Number(qty), qty: 0, qty_info: 0, weight: 0, price: 0 }
+            : { buyer_id: effBuyer.id, item_id: item.id ?? null, item_name: item.name, qty: byWeight ? 0 : Number(qty), qty_info: byWeight ? Number(qtyInfo) || 0 : 0, weight: byWeight ? Number(weight) : 0, price: Number(price), unloaded: 0 },
+        });
+        toast.ok('عُدّل السطر وسُجّل التعديل باسمك');
+        clearLine(); refresh();
+        setTimeout(() => rBuyer.current?.focus(), 0);
+      } catch (e: any) { toast.err(e.message); }
+      return;
+    }
     const charges = chargesLocked ? {} : { wages: Number(wages) || 0, wages2: Number(misc) || 0 };
     try {
       await api('/sales', {
@@ -146,6 +180,20 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   const del = async (id: number) => {
     if (!confirm('حذف هذا السطر؟ يُسجَّل الحذف باسمك.')) return;
     try { await api('/sales/' + id, { method: 'DELETE' }); refresh(); } catch (e: any) { toast.err(e.message); }
+  };
+
+  const startEdit = (l: any) => {
+    const unl = l.buyer_id === UNLOAD_BUYER.id;
+    const w = !unl && Number(l.weight) > 0;
+    setMode(unl ? 'unload' : (l.import_fee_rate ? (w ? 'import_weight' : 'import_piece') : (w ? 'weight' : 'piece')));
+    setBuyer(unl ? null : (buyersList.find((b) => b.id === l.buyer_id) ?? { id: l.buyer_id, name: l.buyer_name, buyer_fee_rate: l.buyer_fee_rate }));
+    setItem(allItems.find((x) => x.name === l.item_name) ?? { id: l.item_id, name: l.item_name });
+    setQty(String(unl ? l.unloaded : (w ? '' : l.qty)));
+    setQtyInfo(w ? String(l.qty_info || '') : '');
+    setWeight(w ? String(l.weight) : '');
+    setPrice(unl ? '' : String(l.price));
+    setEditing(l);
+    setTimeout(() => (unl ? rQty : rBuyer).current?.focus(), 0);
   };
 
   const addIntake = async () => {
@@ -189,174 +237,157 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   const pct = (r: number) => `${Math.round((r ?? 0) * 1000) / 10}%`;
   const firstFocus = () => (isUnload ? rItem : rBuyer).current?.focus();
 
+  const remain = item ? remainingFor(item.name) : undefined;
+  const canEditLine = true;
+
   return (
     <div className="entry">
       {toast.node}
 
-      {/* شريط الفاتورة */}
-      <div className="card inv-head">
-        <div className="cell grow">
-          <div className="cap">المزارع <span className="muted" style={{ fontWeight: 400 }}>· بالاسم أو الرقم</span></div>
-          {!farmer ? (
-            <PartyPicker kind="farmers" value={farmer} onChange={setFarmer} placeholder="ابحث عن المزارع…" autoFocus onEnter={firstFocus} />
-          ) : (
-            <div className="who">
-              <Avatar name={farmer.name} id={farmer.id} />
-              <div style={{ minWidth: 0 }}>
-                <div className="big">{farmer.name} <span className="muted num" style={{ fontSize: 14, fontWeight: 500 }}>{farmer.id}</span>
-                  <button className="link" style={{ fontSize: 12, marginInlineStart: 10 }} onClick={() => { setFarmer(null); setLines([]); setStock([]); }}>تغيير</button></div>
-                <div className="meta">كمسيون <b className="num">{pct(farmer.commission_rate)}</b>
-                  {farmer.seller_fee_rate ? <> · بلدية <b className="num">{pct(farmer.seller_fee_rate)}</b></> : null}
-                  {' '}· عتالة <b className="num">{farmer.porterage}</b>
-                  {farmerBal !== null && <> · رصيده <b className="num" style={{ color: farmerBal >= 0 ? 'var(--good)' : 'var(--danger)' }}>{jd(farmerBal)}</b></>}</div>
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="cell">
-          <div className="cap">الشحنة {ship && <span className={'badge ' + (ship.manual ? 'warn' : 'acc')} style={{ fontSize: 10.5 }}>{ship.manual ? 'يدوي' : 'تلقائي'}</span>}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <input ref={rShip} className="ship-in num" value={shipment} disabled={!farmer}
-              onChange={(e) => { setShipment(e.target.value.replace(/\D/g, '')); setShip((s) => (s ? { ...s, manual: true } : s)); }}
-              onKeyDown={(e) => enterNext(e, rBuyer)} />
-            <div className="meta">
-              {!ship ? '—' : ship.manual ? 'بضاعة بائتة على شحنة سابقة' : ship.continuing ? 'شحنة اليوم' : 'شحنة جديدة'}
-              {ship?.last ? <div>آخر شحنة: <b className="num">{ship.last}</b></div> : null}
-              {stock.some((s) => s.carried > 0) && <div style={{ color: 'var(--warn)' }}>فيها بيات من أيام سابقة</div>}
-            </div>
+      {/* بطاقة الإدخال: كل شيء بسطر واحد */}
+      <div className={'card ent' + (editing ? ' editing' : '')}>
+        <div className="ent-top">
+          {MODES.map((m) => (
+            <button key={m.id} className={'m' + (mode === m.id ? ' on' : '') + (m.id === 'unload' ? ' un' : '')} title={m.sub}
+              onClick={() => { setMode(m.id); setTimeout(firstFocus, 0); }}>
+              {m.label}{m.id.startsWith('import') && settings ? <small className="num"> +{pct(settings.import_fee_rate)}</small> : null}
+            </button>
+          ))}
+          {editing && <span className="badge warn" style={{ marginInlineStart: 8 }}>تعديل سطر · Esc للإلغاء</span>}
+          <div className="inv">
+            <span>التاريخ</span>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="date-in" />
+            <span>فاتورة</span><b className="no num">{invoiceNo ?? '—'}</b>
           </div>
         </div>
-        <div className="cell">
-          <div className="cap">التاريخ</div>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="date-in" />
-        </div>
-        <div className="cell invno">
-          <div className="cap">رقم الفاتورة</div>
-          <b className="num">{invoiceNo ?? '—'}</b>
-        </div>
-      </div>
 
-      <div className="entry-cols">
-        <div className="stack" style={{ minWidth: 0 }}>
-          {/* 1. سطر البيع */}
-          <div className="card" style={{ padding: 0 }}>
-            <div className="sec-t"><span className="step">1</span><h2>سطر البيع</h2><span className="muted" style={{ marginInlineStart: 'auto', fontSize: 12.5 }}>Enter للتنقل · Enter على السعر يحفظ</span></div>
-            <div className="modes">
-              {MODES.map((m) => (
-                <button key={m.id} className={'mode' + (mode === m.id ? ' on' : '') + (m.id === 'unload' ? ' un' : '')} onClick={() => { setMode(m.id); setTimeout(firstFocus, 0); }}>
-                  {m.label}<small>{m.id.startsWith('import') && settings ? `+ رسوم ${pct(settings.import_fee_rate)}` : m.sub}</small>
+        <div className={'F' + (chargesLocked ? ' locked' : '')} style={{ ['--nf' as any]: (byWeight ? 1 : 0) + (isUnload ? 0 : 1) + 3 }}>
+          <div className="fld f-farmer">
+            <label>المزارع</label>
+            <PartyPicker kind="farmers" value={farmer} onChange={(p) => { setFarmer(p); setEditing(null); }} inputRef={rFarmer} placeholder="الرقم أو الاسم" onEnter={firstFocus} />
+            <div className="hint">{farmer ? <>كمسيون <b className="num">{pct(farmer.commission_rate)}</b> · عتالة <b className="num">{farmer.porterage}</b>{farmerBal !== null && <> · رصيده <b className="num" style={{ color: farmerBal >= 0 ? 'var(--good)' : 'var(--danger)' }}>{jd(farmerBal)}</b></>}</> : 'F3 فاتورة جديدة'}</div>
+          </div>
+          <div className="fld f-ship">
+            <label>الشحنة {ship && <span className={'badge ' + (ship.manual ? 'warn' : 'acc')} style={{ fontSize: 10, padding: '0 7px' }}>{ship.manual ? 'يدوي' : 'تلقائي'}</span>}</label>
+            <input ref={rShip} className="num ship-in" value={shipment} disabled={!farmer}
+              onChange={(e) => { setShipment(e.target.value.replace(/\D/g, '')); setShip((x) => (x ? { ...x, manual: true } : x)); }}
+              onKeyDown={(e) => enterNext(e, rBuyer)} />
+            <div className="hint">{ship?.manual ? 'بيات على شحنة سابقة' : ship?.last ? <>آخر شحنة <b className="num">{ship.last}</b></> : ' '}</div>
+          </div>
+          <div className="fld f-buyer">
+            <label>المشتري</label>
+            {isUnload ? <div className="fake-in">9999 · تفريغ</div>
+              : <PartyPicker kind="buyers" value={buyer} onChange={setBuyer} inputRef={rBuyer} placeholder="الرقم أو الاسم" onEnter={() => rItem.current?.focus()} />}
+            <div className="hint">{isUnload ? 'تالف / لم يُبع / أخذه المزارع' : buyerBal !== null ? <>مديونيته <b className="num">{jd(buyerBal)}</b> · <button className="link" style={{ fontSize: 11.5 }} onClick={() => setPay({ amount: '' })}>قبض سريع</button></> : ' '}</div>
+          </div>
+          <div className="fld f-item">
+            <label>الصنف</label>
+            <PartyPicker kind="items" value={item} onChange={setItem} inputRef={rItem} placeholder="الصنف" onEnter={() => (byWeight ? rQtyInfo : rQty).current?.focus()} />
+            <div className="hint">{remain !== undefined ? <>باقٍ منه <b className="num">{remain}</b> عبوة</> : ' '}</div>
+          </div>
+          {byWeight && (
+            <div className="fld f-n">
+              <label>العبوات</label>
+              <input ref={rQtyInfo} className="num" inputMode="decimal" value={qtyInfo} onChange={(e) => setQtyInfo(e.target.value)} onKeyDown={(e) => enterNext(e, rWeight)} />
+              <div className="hint">للعتالة</div>
+            </div>
+          )}
+          <div className="fld f-n">
+            <label>{isUnload ? 'الصناديق' : byWeight ? 'الوزن' : 'العدد'}</label>
+            {byWeight
+              ? <input ref={rWeight} className="num" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} onKeyDown={(e) => enterNext(e, rPrice)} />
+              : <input ref={rQty} className="num" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => enterNext(e, isUnload ? undefined : rPrice, save)} />}
+            <div className="hint">{byWeight ? 'كغم' : 'عبوة'}</div>
+          </div>
+          {!isUnload && (
+            <div className="fld f-n">
+              <label>السعر</label>
+              <input ref={rPrice} className="num" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)}
+                onKeyDown={(e) => enterNext(e, chargesLocked || editing ? undefined : rWages, save)} />
+              <div className="hint">{byWeight ? 'دينار/كغم' : 'دينار/عبوة'}</div>
+            </div>
+          )}
+          <div className="fld f-n">
+            <label>أجور</label>
+            {chargesLocked || editing
+              ? <div className="fake-in lock"><Icon name="lock" size={12} /> <span className="num">{jd(t?.wages)}</span></div>
+              : <input ref={rWages} className="num" inputMode="decimal" value={wages} onChange={(e) => setWages(e.target.value)} onKeyDown={(e) => enterNext(e, rMisc)} placeholder="0" />}
+            <div className="hint">{chargesLocked ? 'من الملخص' : 'مع أول سطر'}</div>
+          </div>
+          <div className="fld f-n">
+            <label>متفرقة</label>
+            {chargesLocked || editing
+              ? <div className="fake-in lock"><Icon name="lock" size={12} /> <span className="num">{jd(t?.wages2)}</span></div>
+              : <input ref={rMisc} className="num" inputMode="decimal" value={misc} onChange={(e) => setMisc(e.target.value)} onKeyDown={(e) => enterNext(e, undefined, save)} placeholder="0" />}
+            <div className="hint">{chargesLocked ? 'رسوم البلدية' : <button className="link" style={{ fontSize: 11.5 }} onClick={() => setMiscCalc('')}>احسب من الوزن</button>}</div>
+          </div>
+          <div className="fld f-save">
+            <label>&nbsp;</label>
+            <button className="btn primary save-btn" onClick={save}>{editing ? 'حفظ التعديل ↵' : 'حفظ ↵'}</button>
+            <div className="hint">{editing ? <button className="link" style={{ fontSize: 11.5 }} onClick={clearLine}>إلغاء</button> : ' '}</div>
+          </div>
+        </div>
+
+        {miscCalc !== null && (
+          <div className="inline-box">
+            <b>حاسبة رسوم البلدية</b>
+            <span>وزن البضاعة على ميزان السوق (كغم)</span>
+            <input autoFocus className="num" style={{ width: 120 }} value={miscCalc} onChange={(e) => setMiscCalc(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && applyMiscCalc()} />
+            <span className="muted">× نسبة {item?.name ?? 'الصنف'} <b className="num">{item?.municipal_rate ?? 0}</b></span>
+            <button className="btn sm primary" onClick={applyMiscCalc}>تعبئة</button>
+            <button className="btn sm" onClick={() => setMiscCalc(null)}>إلغاء</button>
+          </div>
+        )}
+        {pay && buyer && (
+          <div className="inline-box">
+            <b>قبض سريع من {buyer.name}</b>
+            <input autoFocus className="num" style={{ width: 140 }} placeholder="المبلغ" value={pay.amount} onChange={(e) => setPay({ amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && quickPay()} />
+            <button className="btn sm primary" onClick={quickPay}>حفظ الدفعة</button>
+            <button className="btn sm" onClick={() => setPay(null)}>إلغاء</button>
+          </div>
+        )}
+
+        <div className="kbd">
+          <span><kbd>Enter</kbd> الخانة التالية</span>
+          <span><kbd>Enter</kbd> على السعر = حفظ</span>
+          <span><kbd>F3</kbd> فاتورة جديدة</span>
+          {editing && <span><kbd>Esc</kbd> إلغاء التعديل</span>}
+          {stock.length > 0 && (
+            <div className="ch">أصناف الشحنة:
+              {stock.map((x) => (
+                <button key={x.item_name} className={'ichip' + (item?.name === x.item_name ? ' on' : '')}
+                  onClick={() => { setItem(allItems.find((y) => y.name === x.item_name) ?? { id: null, name: x.item_name }); setTimeout(() => (byWeight ? rQtyInfo : rQty).current?.focus(), 0); }}>
+                  {x.item_name} · <b className="num">{x.remaining}</b>
                 </button>
               ))}
             </div>
-            <div className="fields">
-              <div className="fld" style={{ flex: '2.2 1 220px' }}>
-                <label>المشتري</label>
-                {isUnload ? <div className="fake-in">9999 · تفريغ</div>
-                  : <PartyPicker kind="buyers" value={buyer} onChange={setBuyer} inputRef={rBuyer} placeholder="الاسم أو الرقم" onEnter={() => rItem.current?.focus()} />}
-                <div className="hint">{isUnload ? 'تالف / لم يُبع / أخذه المزارع' : buyerBal !== null ? <>مديونيته <b className="num">{jd(buyerBal)}</b> · <button className="link" style={{ fontSize: 11.5 }} onClick={() => setPay({ amount: '' })}>قبض سريع</button></> : ' '}</div>
-              </div>
-              <div className="fld" style={{ flex: '1.4 1 150px' }}>
-                <label>الصنف</label>
-                <PartyPicker kind="items" value={item} onChange={setItem} inputRef={rItem} placeholder="الصنف" onEnter={() => (byWeight ? rQtyInfo : rQty).current?.focus()} />
-                <div className="hint">{item && remainingFor(item.name) !== undefined ? <>باقٍ منه <b className="num">{remainingFor(item.name)}</b> عبوة</> : ' '}</div>
-              </div>
-              {byWeight && (
-                <div className="fld" style={{ flex: '0.8 1 80px' }}>
-                  <label>العبوات</label>
-                  <input ref={rQtyInfo} className="num" inputMode="decimal" value={qtyInfo} onChange={(e) => setQtyInfo(e.target.value)} onKeyDown={(e) => enterNext(e, rWeight)} />
-                  <div className="hint">للعتالة</div>
-                </div>
-              )}
-              <div className="fld" style={{ flex: '0.8 1 80px' }}>
-                <label>{isUnload ? 'الصناديق' : byWeight ? 'الوزن' : 'العدد'}</label>
-                {byWeight
-                  ? <input ref={rWeight} className="num" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} onKeyDown={(e) => enterNext(e, rPrice)} />
-                  : <input ref={rQty} className="num" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => enterNext(e, isUnload ? undefined : rPrice, save)} />}
-                <div className="hint">{byWeight ? 'كغم' : 'عبوة'}</div>
-              </div>
-              {!isUnload && (
-                <div className="fld" style={{ flex: '0.9 1 90px' }}>
-                  <label>السعر</label>
-                  <input ref={rPrice} className="num" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)}
-                    onKeyDown={(e) => enterNext(e, chargesLocked ? undefined : rWages, save)} />
-                  <div className="hint">{byWeight ? 'دينار/كغم' : 'دينار/عبوة'}</div>
-                </div>
-              )}
-              {!chargesLocked && (
-                <>
-                  <div className="fld" style={{ flex: '0.8 1 80px' }}>
-                    <label>أجور</label>
-                    <input ref={rWages} className="num" inputMode="decimal" value={wages} onChange={(e) => setWages(e.target.value)} onKeyDown={(e) => enterNext(e, rMisc)} placeholder="0" />
-                    <div className="hint">مرة للفاتورة</div>
-                  </div>
-                  <div className="fld" style={{ flex: '0.9 1 90px' }}>
-                    <label>متفرقة</label>
-                    <input ref={rMisc} className="num" inputMode="decimal" value={misc} onChange={(e) => setMisc(e.target.value)} onKeyDown={(e) => enterNext(e, undefined, save)} placeholder="0" />
-                    <div className="hint"><button className="link" style={{ fontSize: 11.5 }} onClick={() => setMiscCalc('')}>احسب من الوزن</button></div>
-                  </div>
-                </>
-              )}
-              <div className="fld" style={{ flex: '0 0 auto' }}>
-                <label>&nbsp;</label>
-                <button className="btn primary save-btn" onClick={save}>حفظ ↵</button>
-                <div className="hint"> </div>
-              </div>
-            </div>
+          )}
+        </div>
 
-            {miscCalc !== null && (
-              <div className="inline-box">
-                <b>حاسبة رسوم البلدية</b>
-                <span>وزن البضاعة على ميزان السوق (كغم)</span>
-                <input autoFocus className="num" style={{ width: 120 }} value={miscCalc} onChange={(e) => setMiscCalc(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && applyMiscCalc()} />
-                <span className="muted">× نسبة {item?.name ?? 'الصنف'} <b className="num">{item?.municipal_rate ?? 0}</b></span>
-                <button className="btn sm primary" onClick={applyMiscCalc}>تعبئة</button>
-                <button className="btn sm" onClick={() => setMiscCalc(null)}>إلغاء</button>
-              </div>
-            )}
-            {pay && buyer && (
-              <div className="inline-box">
-                <b>قبض سريع من {buyer.name}</b>
-                <input autoFocus className="num" style={{ width: 140 }} placeholder="المبلغ" value={pay.amount} onChange={(e) => setPay({ amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && quickPay()} />
-                <button className="btn sm primary" onClick={quickPay}>حفظ الدفعة</button>
-                <button className="btn sm" onClick={() => setPay(null)}>إلغاء</button>
-              </div>
-            )}
-
-            {stock.length > 0 && (
-              <div className="chips">
-                <span className="muted">أصناف الشحنة:</span>
-                {stock.map((s) => (
-                  <button key={s.item_name} className={'ichip' + (item?.name === s.item_name ? ' on' : '')}
-                    onClick={() => { setItem(allItems.find((x) => x.name === s.item_name) ?? { id: null, name: s.item_name }); setTimeout(() => (byWeight ? rQtyInfo : rQty).current?.focus(), 0); }}>
-                    {s.item_name} · <b className="num">{s.remaining}</b> باقٍ
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {preview && (
-              <div className="calc">
-                <div>الخام<b className="num">{jd(preview.gross)}</b></div>
-                <div><span>العمولة <span className="num">{pct(farmer.commission_rate)}</span></span><b className="num">{jd(preview.commission)}</b></div>
-                {preview.sellerFee > 0 && <div>البلدية<b className="num">{jd(preview.sellerFee)}</b></div>}
-                {preview.taxAmount > 0 && <div>الضريبة<b className="num">{jd(preview.taxAmount)}</b></div>}
-                <div>العتالة<b className="num">{jd(preview.porterage)}</b></div>
-                <div className="net">صافي المزارع<b className="num">{jd(preview.netToFarmer)}</b></div>
-                <div>على المشتري<b className="num">{jd(preview.buyerPrice)}</b></div>
-              </div>
-            )}
-            {isUnload && <div className="alert warn" style={{ margin: '0 18px 16px' }}>التفريغ يخصم الصناديق من بضاعة الشحنة بلا سعر ولا أي أثر مالي.</div>}
+        {preview ? (
+          <div className="calc">
+            <div>الخام<b className="num">{jd(preview.gross)}</b></div>
+            <div><span>العمولة <span className="num">{pct(farmer.commission_rate)}</span></span><b className="num">{jd(preview.commission)}</b></div>
+            {preview.sellerFee > 0 && <div>البلدية<b className="num">{jd(preview.sellerFee)}</b></div>}
+            {preview.taxAmount > 0 && <div>الضريبة<b className="num">{jd(preview.taxAmount)}</b></div>}
+            <div>العتالة<b className="num">{jd(preview.porterage)}</b></div>
+            <div className="net">صافي المزارع<b className="num">{jd(preview.netToFarmer)}</b></div>
+            <div>على المشتري<b className="num">{jd(preview.buyerPrice)}</b></div>
           </div>
+        ) : isUnload ? <div className="calc"><div style={{ color: 'var(--warn)' }}>التفريغ يخصم الصناديق من بضاعة الشحنة بلا سعر ولا أي أثر مالي.</div></div> : null}
+      </div>
 
-          {/* 2. سطور الفاتورة */}
-          <div className="table-wrap">
-            <div className="sec-t"><span className="step">2</span><h2>سطور الفاتورة</h2>{lines.length > 0 && <span className="badge acc num">{lines.length}</span>}</div>
+      <div className="grid3">
+        {/* سطور الفاتورة */}
+        <div className="card pane">
+          <div className="sec-t"><h2>سطور الفاتورة</h2>{lines.length > 0 && <span className="badge acc num">{lines.length}</span>}</div>
+          <div className="scroll">
             <table>
               <thead><tr><th style={{ width: 4, padding: 0 }}></th><th>المشتري</th><th>الصنف</th><th className="n">العدد</th><th className="n">الوزن</th><th className="n">السعر</th><th className="n">المبلغ</th><th></th></tr></thead>
               <tbody>
-                {lines.length === 0 && <tr><td colSpan={8} className="empty">{farmer ? 'لا توجد سطور بعد — ابدأ بسطر البيع فوق' : 'ابدأ باختيار المزارع، ورقم الشحنة يُعبّأ تلقائياً'}</td></tr>}
+                {lines.length === 0 && <tr><td colSpan={8} className="empty">{farmer ? 'لا توجد سطور بعد' : 'اكتب رقم المزارع، ورقم الشحنة يُعبّأ تلقائياً'}</td></tr>}
                 {lines.map((l) => (
-                  <tr key={l.id}>
+                  <tr key={l.id} className={editing?.id === l.id ? 'row-edit' : ''}>
                     <td className={'stripe ' + (l.unloaded && !l.price ? 'gr' : l.import_fee_rate ? 'a' : '')}><i /></td>
                     <td><div className="person"><Avatar name={l.buyer_name ?? ''} id={l.buyer_id} sm /><span><span className="muted num">{l.buyer_id}</span> {l.buyer_name}</span></div></td>
                     <td>{l.item_name} {l.import_fee_rate ? <span className="badge warn">مستورد</span> : null}</td>
@@ -364,7 +395,10 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
                     <td className="n">{qn(l.weight)}</td>
                     <td className="n">{l.price ? jd(l.price) : ''}</td>
                     <td className="n" style={{ fontWeight: 700 }}>{l.gross ? jd(l.gross) : ''}</td>
-                    <td>{canDelete && <button className="btn sm danger" onClick={() => del(l.id)}>حذف</button>}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {canEditLine && <button className="btn sm" onClick={() => startEdit(l)}>تعديل</button>}{' '}
+                      {canDelete && <button className="btn sm danger" onClick={() => del(l.id)}>حذف</button>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -375,58 +409,59 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
           </div>
         </div>
 
-        {/* الجانب: التثبيت + الملخص */}
-        <div className="stack">
-          <div className="table-wrap">
-            <div className="sec-t"><span className="step teal">✓</span><h2>تثبيت بضاعة الشحنة {shipment && <span className="num">{shipment}</span>}</h2></div>
+        {/* تثبيت بضاعة الشحنة */}
+        <div className="card pane">
+          <div className="sec-t"><span className="step teal">✓</span><h2>تثبيت بضاعة الشحنة {shipment && <span className="num">{shipment}</span>}</h2></div>
+          <div className="scroll">
             <table className="stk">
               <thead><tr><th>الصنف</th><th className="n">المثبّت</th><th className="n">المباع</th><th className="n">الباقي</th></tr></thead>
               <tbody>
-                {stock.length === 0 && <tr><td colSpan={4} className="empty" style={{ padding: 18 }}>سجّل العدد الكامل لكل صنف دخل مع الشاحنة</td></tr>}
-                {stock.map((s) => (
-                  <tr key={s.item_name}>
-                    <td><b>{s.item_name}</b> {s.carried > 0 && <span className="badge warn" style={{ fontSize: 10.5 }}>بيات {s.carried}</span>}
-                      <div className="meter"><i style={{ width: (s.intake ? Math.min(100, (s.sold / s.intake) * 100) : 100) + '%', background: s.remaining < 0 ? 'var(--danger)' : undefined }} /></div></td>
-                    <td className="n">{s.intake}</td><td className="n">{s.sold}</td>
-                    <td className="n" style={{ fontWeight: 700, color: s.remaining < 0 ? 'var(--danger)' : s.remaining === 0 ? 'var(--muted)' : 'var(--warn)' }}>{s.remaining}</td>
+                {stock.length === 0 && <tr><td colSpan={4} className="empty">سجّل العدد الكامل لكل صنف دخل مع الشاحنة</td></tr>}
+                {stock.map((x) => (
+                  <tr key={x.item_name}>
+                    <td><b>{x.item_name}</b> {x.carried > 0 && <span className="badge warn" style={{ fontSize: 10.5 }}>بيات {x.carried}</span>}
+                      <div className="meter"><i style={{ width: (x.intake ? Math.min(100, (x.sold / x.intake) * 100) : 100) + '%', background: x.remaining < 0 ? 'var(--danger)' : undefined }} /></div></td>
+                    <td className="n">{x.intake}</td><td className="n">{x.sold}</td>
+                    <td className="n" style={{ fontWeight: 700, color: x.remaining < 0 ? 'var(--danger)' : x.remaining === 0 ? 'var(--muted)' : 'var(--warn)' }}>{x.remaining}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div className="addrow">
-              <PartyPicker kind="items" value={inItem} onChange={setInItem} placeholder="الصنف…" onEnter={() => rInQty.current?.focus()} />
-              <input ref={rInQty} className="num" placeholder="العدد" value={inQty} onChange={(e) => setInQty(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addIntake()} />
-              <button className="btn" style={{ color: 'var(--accent)', background: 'var(--accent-soft)', borderColor: 'transparent' }} onClick={addIntake}>+ تثبيت</button>
-            </div>
           </div>
+          <div className="addrow">
+            <PartyPicker kind="items" value={inItem} onChange={setInItem} placeholder="الصنف…" onEnter={() => rInQty.current?.focus()} />
+            <input ref={rInQty} className="num" placeholder="العدد" value={inQty} onChange={(e) => setInQty(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addIntake()} />
+            <button className="btn" style={{ color: 'var(--accent)', background: 'var(--accent-soft)', borderColor: 'transparent' }} onClick={addIntake}>+ تثبيت</button>
+          </div>
+        </div>
 
-          <div className="card" style={{ padding: 0 }}>
-            <div className="sec-t"><h2>ملخص الفاتورة {invoiceNo && <span className="num">{invoiceNo}</span>}</h2></div>
-            <div className="rec">
-              <div className="l">المجموع الخام <b className="num">{jd(t?.gross)}</b></div>
-              <div className="l"><span>العمولة {farmer && <span className="num">{pct(farmer.commission_rate)}</span>}</span><b className="num">− {jd(t?.commission)}</b></div>
-              {t?.sellerFee > 0 && <div className="l">رسوم البلدية (نسبة) <b className="num">− {jd(t.sellerFee)}</b></div>}
-              {t?.taxAmount > 0 && <div className="l">الضريبة <b className="num">− {jd(t.taxAmount)}</b></div>}
-              <div className="l"><span>العتالة · <span className="num">{qn(t?.boxes) || 0}</span> عبوة</span><b className="num">− {jd(t?.porterage)}</b></div>
-              {editCharges ? (
-                <div className="l" style={{ gap: 6 }}>
-                  <input className="num" style={{ width: 80, minHeight: 32 }} value={editCharges.wages} onChange={(e) => setEditCharges({ ...editCharges, wages: e.target.value })} placeholder="أجور" />
-                  <input className="num" style={{ width: 80, minHeight: 32 }} value={editCharges.misc} onChange={(e) => setEditCharges({ ...editCharges, misc: e.target.value })} placeholder="متفرقة" />
-                  <button className="btn sm primary" onClick={saveCharges}>حفظ</button><button className="btn sm" onClick={() => setEditCharges(null)}>×</button>
-                </div>
-              ) : (
-                <>
-                  <div className="l"><span>الأجور {chargesLocked && <Icon name="lock" size={12} />}</span><b className="num">− {jd(t?.wages)}</b></div>
-                  <div className="l"><span>متفرقة (رسوم البلدية) {chargesLocked && <Icon name="lock" size={12} />}</span><b className="num">− {jd(t?.wages2)}</b></div>
-                </>
-              )}
-              {t?.importFee > 0 && <div className="l">رسوم المستورد <b className="num">+ {jd(t.importFee)}</b></div>}
-              <div className="tot"><span>الصافي للمزارع</span><b className="num">{jd(t?.netToFarmer)}</b></div>
-              {t && t.netToFarmer > 0 && <div className="words">{amountInWords(t.netToFarmer)}</div>}
-              {chargesLocked && canDelete && !editCharges && (
-                <button className="link" style={{ fontSize: 12, marginTop: 8 }} onClick={() => setEditCharges({ wages: String(t?.wages ?? 0), misc: String(t?.wages2 ?? 0) })}>تعديل الأجور والمتفرقة</button>
-              )}
-            </div>
+        {/* ملخص الفاتورة */}
+        <div className="card pane">
+          <div className="sec-t"><h2>ملخص الفاتورة {invoiceNo && <span className="num">{invoiceNo}</span>}</h2></div>
+          <div className="rec">
+            <div className="l">المجموع الخام <b className="num">{jd(t?.gross)}</b></div>
+            <div className="l"><span>العمولة {farmer && <span className="num">{pct(farmer.commission_rate)}</span>}</span><b className="num">− {jd(t?.commission)}</b></div>
+            {t?.sellerFee > 0 && <div className="l">رسوم البلدية (نسبة) <b className="num">− {jd(t.sellerFee)}</b></div>}
+            {t?.taxAmount > 0 && <div className="l">الضريبة <b className="num">− {jd(t.taxAmount)}</b></div>}
+            <div className="l"><span>العتالة · <span className="num">{qn(t?.boxes) || 0}</span> عبوة</span><b className="num">− {jd(t?.porterage)}</b></div>
+            {editCharges ? (
+              <div className="l" style={{ gap: 6 }}>
+                <input className="num" style={{ width: 80, minHeight: 32 }} value={editCharges.wages} onChange={(e) => setEditCharges({ ...editCharges, wages: e.target.value })} placeholder="أجور" />
+                <input className="num" style={{ width: 80, minHeight: 32 }} value={editCharges.misc} onChange={(e) => setEditCharges({ ...editCharges, misc: e.target.value })} placeholder="متفرقة" />
+                <button className="btn sm primary" onClick={saveCharges}>حفظ</button><button className="btn sm" onClick={() => setEditCharges(null)}>×</button>
+              </div>
+            ) : (
+              <>
+                <div className="l"><span>الأجور {chargesLocked && <Icon name="lock" size={12} />}</span><b className="num">− {jd(t?.wages)}</b></div>
+                <div className="l"><span>متفرقة (البلدية) {chargesLocked && <Icon name="lock" size={12} />}</span><b className="num">− {jd(t?.wages2)}</b></div>
+              </>
+            )}
+            {t?.importFee > 0 && <div className="l">رسوم المستورد <b className="num">+ {jd(t.importFee)}</b></div>}
+            {chargesLocked && canDelete && !editCharges && (
+              <button className="link" style={{ fontSize: 12, marginTop: 6, marginInlineStart: 0 }} onClick={() => setEditCharges({ wages: String(t?.wages ?? 0), misc: String(t?.wages2 ?? 0) })}>تعديل الأجور والمتفرقة</button>
+            )}
+            <div className="tot"><span>الصافي للمزارع</span><b className="num">{jd(t?.netToFarmer)}</b></div>
+            {t && t.netToFarmer > 0 && <div className="words">{amountInWords(t.netToFarmer)}</div>}
           </div>
         </div>
       </div>

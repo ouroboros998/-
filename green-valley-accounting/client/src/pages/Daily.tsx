@@ -25,47 +25,56 @@ export function Posting({ me }: { me: Me }) {
     <div className="stack">
       {toast.node}
       <div className="page-head"><div><h1>ترحيل البيانات</h1><div className="muted">يقفل اليوم: بعده لا يُضاف عليه إلا من لوحة التعديلات، وكل تعديل يُسجّل باسم صاحبه</div></div></div>
-      <div className="row"><label className="f" style={{ width: 160 }}>اليوم<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label></div>
       {p && (
-        <>
-          <div className="grid g4">
-            <Stat label="سطور البيع" value={p.lines} />
-            <Stat label="الفواتير" value={p.invoices} />
-            <Stat label="مبيعات اليوم" value={jd(p.gross)} />
-            <Stat label="عمولة اليوم" value={jd(p.commission)} tone="pos" />
-          </div>
-          <div className="grid g4">
-            <Stat label={`مقبوضات (${p.payments.count})`} value={jd(p.payments.total)} />
-            <Stat label={`مصروف للمزارعين (${p.payouts.count})`} value={jd(p.payouts.total)} />
-          </div>
-          {p.warnings.noPrice > 0 && <div className="alert warn">{p.warnings.noPrice} سطر بيع بدون سعر. راجعها قبل الترحيل.</div>}
-          {p.warnings.oversold.length > 0 && (
-            <div className="alert warn">
-              بيع أكثر من الداخل (الكشف السالب):
-              {p.warnings.oversold.map((o: any) => <div key={o.farmer_id + '/' + o.shipment_no + '/' + o.item_name}>{o.farmer} · شحنة {o.shipment_no} · {o.item_name}: دخل {o.intake} وبيع {o.sold}</div>)}
-            </div>
-          )}
-          <div className="card">
-            {p.closed ? (
-              <div className="row"><span className="badge acc" style={{ fontSize: 15 }}>هذا اليوم مرحّل</span><span className="spacer" />
-                {can(me, 'owner') && <button className="btn danger" onClick={unpost}>إلغاء الترحيل</button>}</div>
-            ) : (
-              <div className="row">
-                <label className="f" style={{ width: 220 }}>كلمة السر للتأكيد<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && post()} /></label>
-                <button className="btn primary" onClick={post}>ترحيل يوم {date}</button>
+        <div className="grid g6">
+          <Stat label="سطور البيع" value={p.lines} />
+          <Stat label="الفواتير" value={p.invoices} />
+          <Stat label="مبيعات اليوم" value={jd(p.gross)} />
+          <Stat label="عمولة اليوم" value={jd(p.commission)} tone="pos" />
+          <Stat label={`مقبوضات (${p.payments.count})`} value={jd(p.payments.total)} />
+          <Stat label={`مصروف للمزارعين (${p.payouts.count})`} value={jd(p.payouts.total)} />
+        </div>
+      )}
+      <div className="split-c">
+        <div className="card pane">
+          <div className="sec-t"><h2>تنبيهات قبل الترحيل</h2>{p && <span className={'badge ' + (p.warnings.noPrice || p.warnings.oversold.length ? 'warn' : 'good')}>{p.warnings.noPrice + p.warnings.oversold.length || 'لا يوجد'}</span>}</div>
+          <div className="scroll" style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {p && !p.warnings.noPrice && !p.warnings.oversold.length && <div className="alert ok">كل شيء سليم لهذا اليوم.</div>}
+            {p?.warnings.noPrice > 0 && <div className="alert warn">{p.warnings.noPrice} سطر بيع بدون سعر. راجعها قبل الترحيل.</div>}
+            {p?.warnings.oversold.length > 0 && (
+              <div className="alert warn">
+                بيع أكثر من الداخل (الكشف السالب):
+                {p.warnings.oversold.map((o: any) => <div key={o.farmer_id + '/' + o.shipment_no + '/' + o.item_name}>{o.farmer} · شحنة {o.shipment_no} · {o.item_name}: دخل {o.intake} وبيع {o.sold}</div>)}
               </div>
             )}
+            <h2 style={{ margin: '8px 0 0' }}>الأيام المرحّلة</h2>
+            <table>
+              <thead><tr><th>اليوم</th><th>رحّله</th><th>وقت الترحيل</th></tr></thead>
+              <tbody>
+                {list.length === 0 && <tr><td colSpan={3} className="empty">لم يُرحَّل أي يوم بعد</td></tr>}
+                {list.map((d) => <tr key={d.date} className="click" onClick={() => setDate(d.date)}><td className="num">{d.date}</td><td>{d.closed_by_name}</td><td className="num">{d.closed_at}</td></tr>)}
+              </tbody>
+            </table>
           </div>
-        </>
-      )}
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>اليوم</th><th>رحّله</th><th>وقت الترحيل</th></tr></thead>
-          <tbody>
-            {list.length === 0 && <tr><td colSpan={3} className="empty">لم يُرحَّل أي يوم بعد</td></tr>}
-            {list.map((d) => <tr key={d.date} className="click" onClick={() => setDate(d.date)}><td className="num">{d.date}</td><td>{d.closed_by_name}</td><td className="num">{d.closed_at}</td></tr>)}
-          </tbody>
-        </table>
+        </div>
+        <div className="card side-form">
+          <div className="form-title"><span className="step teal">✓</span>ترحيل يوم <span className="num">{date}</span></div>
+          <div className="row">
+            <label className="f">اليوم<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+            <div className="muted" style={{ fontSize: 12.5 }}>بعد الترحيل يتقفل اليوم على مدخل البيانات، والتعديل بيصير من «لوحة التعديلات» وبينسجل باسم اللي عدّل.</div>
+            {p?.closed ? (
+              <>
+                <span className="alert ok" style={{ textAlign: 'center' }}>هذا اليوم مرحّل</span>
+                {can(me, 'owner') && <button className="btn danger" onClick={unpost}>إلغاء الترحيل</button>}
+              </>
+            ) : (
+              <>
+                <label className="f">كلمة السر للتأكيد<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && post()} /></label>
+                <button className="btn primary" onClick={post}>ترحيل البيانات</button>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -201,7 +201,7 @@ export function Results({ settings }: { settings: any }) {
             <Stat label="رسوم المستورد" value={jd(d.importFee)} />
             <Stat label="صافي المزارعين" value={jd(d.netToFarmer)} />
           </div>
-          <div className="table-wrap" style={{ maxWidth: 520 }}>
+          <div className="table-wrap">
             <table>
               <tbody>
                 <tr><td>إيراد المحل (العمولة + الرسوم + العتالة)</td><td className="n">{jd(income)}</td></tr>

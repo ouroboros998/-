@@ -35,7 +35,7 @@ export const SECTIONS: Section[] = [
     { label: 'قائمة المزارعين', page: 'farmers' },
   ] },
   { id: 'intake', label: 'تثبيت البضائع', icon: 'box', tabs: [
-    { label: 'تثبيت البضائع', page: 'intake', key: 'F3' },
+    { label: 'تثبيت البضائع', page: 'intake', key: 'F9' },
     { label: 'كشف البيات', page: 'leftover' },
   ] },
   { id: 'accounts', label: 'فتح الحساب', icon: 'uplus', tabs: [

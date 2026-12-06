@@ -93,11 +93,14 @@ posting.get('/reports/leftover', (_req, res) => {
 });
 
 /* ---------- لوحة التعديلات: تعديل سطر بيع بعد إدخاله أو ترحيله ---------- */
-posting.put('/sales/:id', requireRole('accountant'), (req, res) => {
+posting.put('/sales/:id', (req, res) => {
   const id = Number(req.params.id);
   const before = db.prepare('SELECT * FROM sale_lines WHERE id=?').get(id) as any;
   if (!before) return bad(res, 'غير موجود', 404);
-  const allowed = ['buyer_id', 'item_name', 'qty', 'qty_info', 'unloaded', 'weight', 'price', 'wages', 'wages2', 'date', 'note', 'shipment_no', 'invoice_no'];
+  // مدخل البيانات يعدّل سطور الأيام غير المرحّلة فقط، والمرحّل للمحاسب
+  if (req.user?.role === 'entry' && (isClosed(before.date) || (req.body.date && isClosed(req.body.date))))
+    return bad(res, `يوم ${before.date} مرحّل. التعديل عليه من لوحة التعديلات بصلاحية محاسب.`, 403);
+  const allowed = ['buyer_id', 'item_id', 'item_name', 'qty', 'qty_info', 'unloaded', 'weight', 'price', 'wages', 'wages2', 'date', 'note', 'shipment_no', 'invoice_no'];
   const p: any = {};
   for (const k of allowed) if (k in req.body) p[k] = req.body[k];
   if (p.buyer_id !== undefined) {
