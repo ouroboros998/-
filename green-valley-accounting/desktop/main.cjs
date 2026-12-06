@@ -10,9 +10,9 @@ let win = null;
 
 async function start() {
   // ملف البيانات في «المستندات\GreenValley» ليسهل نسخه احتياطياً
-  const dataDir = process.env.GV_DATA_DIR || path.join(app.getPath('documents'), 'GreenValley');
+  const dataDir = process.env.GV_DATA_DIR || path.join(app.getPath('documents'), 'Mizan');
   fs.mkdirSync(dataDir, { recursive: true });
-  process.env.GV_DB = process.env.GV_DB || path.join(dataDir, 'green-valley.db');
+  process.env.GV_DB = process.env.GV_DB || path.join(dataDir, 'mizan.db');
   process.env.GV_CLIENT_DIST = path.join(__dirname, 'app', 'client');
   process.env.GV_HOST = '127.0.0.1'; // لا يُفتح للشبكة
   process.env.PORT = '0';            // منفذ متاح تلقائياً
@@ -26,8 +26,8 @@ async function start() {
     height: 860,
     minWidth: 1000,
     minHeight: 640,
-    title: 'الوادي الأخضر',
-    backgroundColor: '#f6f7f5',
+    title: 'ميزان',
+    backgroundColor: '#f2f6fb',
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

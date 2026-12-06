@@ -145,3 +145,58 @@ posting.get('/daybook', (req, res) => {
   const payouts = db.prepare(`SELECT p.*, f.name farmer_name FROM farmer_payouts p LEFT JOIN farmers f ON f.id=p.farmer_id WHERE p.date=? ORDER BY p.id`).all(date);
   ok(res, { date, closed: isClosed(date), sales, payments, payouts, settings: getSettings() });
 });
+
+/* ---------- لوحة التحكم ---------- */
+const addDays = (d: string, n: number) => {
+  const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+posting.get('/reports/dashboard', (req, res) => {
+  const date = String(req.query.date ?? todayStr());
+  const from = addDays(date, -13);
+  // مبيعات آخر 14 يوماً
+  const byDay = new Map<string, number>();
+  for (const l of db.prepare('SELECT * FROM sale_lines WHERE date BETWEEN ? AND ?').all(from, date) as any[])
+    byDay.set(l.date, (byDay.get(l.date) ?? 0) + sumLines([toSaleLine(l)]).gross);
+  const days = Array.from({ length: 14 }, (_, i) => { const d = addDays(from, i); return { date: d, gross: money(byDay.get(d) ?? 0) }; });
+  // اليوم
+  const todayLines = db.prepare('SELECT * FROM sale_lines WHERE date=?').all(date) as any[];
+  const t = sumLines(todayLines.map(toSaleLine));
+  const yesterday = days[12]?.gross ?? 0;
+  const payments = (db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM buyer_payments WHERE date=?').get(date) as any);
+  // فواتير اليوم
+  const inv = new Map<string, any>();
+  for (const l of db.prepare(`SELECT s.*, f.name farmer_name FROM sale_lines s LEFT JOIN farmers f ON f.id=s.farmer_id WHERE s.date=? AND s.invoice_no IS NOT NULL`).all(date) as any[]) {
+    const k = l.invoice_no + '/' + l.farmer_id;
+    const cur = inv.get(k) ?? { invoice_no: l.invoice_no, farmer_id: l.farmer_id, farmer_name: l.farmer_name, shipment_no: l.shipment_no, gross: 0, lines: 0 };
+    cur.gross += sumLines([toSaleLine(l)]).gross; cur.lines++; inv.set(k, cur);
+  }
+  const invoices = [...inv.values()].map((r) => ({ ...r, gross: money(r.gross) })).sort((a, b) => b.invoice_no - a.invoice_no);
+  // الأرصدة
+  const debt = new Map<number, number>();
+  for (const l of db.prepare('SELECT * FROM sale_lines').all() as any[]) debt.set(l.buyer_id, (debt.get(l.buyer_id) ?? 0) + lineBreakdown(toSaleLine(l)).buyerPrice);
+  for (const p of db.prepare('SELECT buyer_id, SUM(amount) s FROM buyer_payments GROUP BY buyer_id').all() as any[]) debt.set(p.buyer_id, (debt.get(p.buyer_id) ?? 0) - nz(p.s));
+  const lastPay = new Map((db.prepare('SELECT buyer_id, MAX(date) d FROM buyer_payments GROUP BY buyer_id').all() as any[]).map((r) => [r.buyer_id, r.d]));
+  const buyers = new Map((db.prepare('SELECT id, name, is_internal FROM buyers').all() as any[]).map((b) => [b.id, b]));
+  const owing = [...debt.entries()].filter(([id, v]) => v > 0.01 && !buyers.get(id)?.is_internal);
+  const dayDiff = (d?: string) => (d ? Math.round((Date.parse(date) - Date.parse(d)) / 864e5) : null);
+  const followUp = owing.map(([id, v]) => {
+    const since = dayDiff(lastPay.get(id));
+    const status = since === null || since > 7 ? 'late' : since > 3 ? 'watch' : 'ok';
+    return { id, name: buyers.get(id)?.name ?? '', debt: money(v), last_payment: lastPay.get(id) ?? null, days_since: since, status };
+  }).sort((a, b) => (a.status === b.status ? b.debt - a.debt : a.status === 'late' ? -1 : b.status === 'late' ? 1 : a.status === 'watch' ? -1 : 1));
+  let farmerOwed = 0, farmersCount = 0;
+  const net = new Map<number, number>();
+  for (const l of db.prepare('SELECT * FROM sale_lines').all() as any[]) net.set(l.farmer_id, (net.get(l.farmer_id) ?? 0) + lineBreakdown(toSaleLine(l)).netToFarmer);
+  for (const p of db.prepare('SELECT farmer_id, SUM(amount) s FROM farmer_payouts GROUP BY farmer_id').all() as any[]) net.set(p.farmer_id, (net.get(p.farmer_id) ?? 0) - nz(p.s));
+  for (const v of net.values()) if (v > 0.01) { farmerOwed += v; farmersCount++; }
+  ok(res, {
+    date, closed: isClosed(date),
+    lastClosing: db.prepare('SELECT date, closed_at FROM day_closings ORDER BY date DESC LIMIT 1').get() ?? null,
+    today: { gross: t.gross, commission: t.commission, lines: todayLines.length, invoices: invoices.length, vsYesterday: yesterday ? money(((t.gross - yesterday) / yesterday) * 100) : null },
+    payments: { count: payments.n, total: money(payments.s) },
+    buyersDebt: { total: money(owing.reduce((s, [, v]) => s + v, 0)), late: followUp.filter((b) => b.status === 'late').length, count: owing.length },
+    farmersOwed: { total: money(farmerOwed), count: farmersCount },
+    days, invoices, followUp: followUp.slice(0, 8),
+  });
+});

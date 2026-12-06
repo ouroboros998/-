@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type Party } from './api';
+import { Icon } from './icons';
 
 const cache: Record<string, Party[]> = {};
 export function useParties(kind: 'farmers' | 'buyers' | 'items', version = 0) {
@@ -89,11 +90,19 @@ export function enterNext(e: React.KeyboardEvent, next?: React.RefObject<HTMLEle
   else onLast?.();
 }
 
-export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: 'pos' | 'neg' }) {
+/** بطاقة رقم: أيقونة في دائرة، العنوان، الرقم الكبير، وسطر صغير ملوّن */
+export function Stat({ label, value, tone, icon = 'calc', unit, sub, subTone }: {
+  label: string; value: ReactNode; tone?: 'pos' | 'neg'; icon?: string; unit?: string; sub?: ReactNode; subTone?: 'good' | 'bad' | 'warn' | 'acc';
+}) {
+  const subColor = subTone === 'good' ? 'var(--good)' : subTone === 'bad' ? 'var(--danger)' : subTone === 'warn' ? 'var(--warn)' : 'var(--accent)';
   return (
     <div className="card stat">
-      <div className="label">{label}</div>
-      <div className={'value ' + (tone ?? '')}>{value}</div>
+      <div className="ic"><Icon name={icon} size={19} /></div>
+      <div style={{ minWidth: 0 }}>
+        <div className="label">{label}</div>
+        <div className={'value ' + (tone ?? '')}><span className="num">{value}</span>{unit && <small>{unit}</small>}</div>
+        {sub && <div className="delta" style={{ color: subColor }}>{sub}</div>}
+      </div>
     </div>
   );
 }

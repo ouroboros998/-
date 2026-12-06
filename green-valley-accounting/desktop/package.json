@@ -1,9 +1,9 @@
 {
-  "name": "green-valley-desktop",
-  "productName": "الوادي الأخضر",
+  "name": "mizan-desktop",
+  "productName": "ميزان",
   "version": "0.1.0",
-  "description": "برنامج كمسيون الخضار والفواكه",
-  "author": "Green Valley",
+  "description": "ميزان — برنامج كمسيون الخضار والفواكه",
+  "author": "Mizan",
   "private": true,
   "main": "main.cjs",
   "scripts": {
@@ -17,20 +17,32 @@
     "esbuild": "0.24.2"
   },
   "build": {
-    "appId": "com.greenvalley.accounting",
-    "productName": "GreenValley",
-    "executableName": "GreenValley",
-    "directories": { "output": "release" },
-    "files": ["main.cjs", "app/**/*"],
+    "appId": "com.mizan.market",
+    "productName": "Mizan",
+    "executableName": "Mizan",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "app/**/*"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }]
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "الوادي الأخضر",
-      "artifactName": "GreenValley-Setup-${version}.exe"
+      "shortcutName": "ميزان",
+      "artifactName": "Mizan-Setup-${version}.exe"
     }
   }
 }

@@ -1,125 +1,179 @@
 import { useEffect, useState } from 'react';
-import { api, jd, today, can, type Me, type Role } from '../api';
+import { api, jd, today, type Role } from '../api';
+import { Stat } from '../components';
+import { Avatar, Icon } from '../icons';
 
-/** خيار فرعي: يفتح شاشة، وقد يحمل إعداداً مسبقاً للشاشة */
-export interface MenuItem { label: string; page?: string; opts?: Record<string, unknown>; min?: Role; soon?: boolean }
-export interface Section { id: string; label: string; min?: Role; items: MenuItem[] }
+/** تبويب داخل القسم = خيار من خيارات البرنامج الأصلي */
+export interface Tab { label: string; page: string; opts?: Record<string, unknown>; min?: Role; key?: string }
+export interface Section { id: string; label: string; icon: string; min?: Role; tabs: Tab[] }
 
-/** نفس أقسام البرنامج الأصلي وترتيبها، كل خيار يفتح شاشته في البرنامج الجديد */
+/**
+ * نفس أقسام البرنامج الأصلي بترتيبها: القائمة مسطّحة من الخارج،
+ * وخيارات كل قسم تبويبات داخل صفحته.
+ */
 export const SECTIONS: Section[] = [
-  { id: 'daily', label: 'العمليات اليومية', items: [
-    { label: 'إدخال العمليات اليومية', page: 'sales' },
-    { label: 'تثبيت البضائع', page: 'intake' },
+  { id: 'dashboard', label: 'لوحة التحكم', icon: 'grid', tabs: [{ label: 'لوحة التحكم', page: 'dashboard' }] },
+  { id: 'daily', label: 'العمليات اليومية', icon: 'daily', tabs: [
+    { label: 'إدخال', page: 'sales', key: 'F2' },
+    { label: 'مراجعة حسب الفاتورة', page: 'invoices' },
+    { label: 'مراجعة حسب التاريخ', page: 'daybook' },
+    { label: 'فواتير اليوم قبل الترحيل', page: 'invoices', opts: { today: true } },
     { label: 'تعبئة رسوم البلدية', page: 'cash', opts: { kind: 'fees_paid' }, min: 'accountant' },
     { label: 'تعبئة الضريبة', page: 'cash', opts: { kind: 'tax_paid' }, min: 'accountant' },
-    { label: 'مراجعة اليومية حسب الفاتورة', page: 'invoices' },
-    { label: 'مراجعة اليومية حسب التاريخ', page: 'daybook' },
-    { label: 'فواتير اليوم قبل الترحيل', page: 'invoices', opts: { unposted: true } },
   ] },
-  { id: 'buyers', label: 'بيانات المشتري', items: [
-    { label: 'صفحة المشتري (كشف حساب)', page: 'buyerStmt' },
-    { label: 'صفحة المشتري / نقديات', page: 'receipts' },
-    { label: 'كامل مديونية المشتري', page: 'collection' },
+  { id: 'buyers', label: 'بيانات المشتري', icon: 'users', tabs: [
+    { label: 'صفحة المشتري', page: 'buyerStmt', key: 'F7' },
+    { label: 'النقديات (القبض)', page: 'receipts' },
+    { label: 'كامل مديونية المشترين', page: 'collection' },
     { label: 'قائمة المشترين', page: 'buyers' },
   ] },
-  { id: 'farmers', label: 'بيانات المزارع', items: [
-    { label: 'صرف فواتير المزارعين', page: 'payouts' },
-    { label: 'كشف حساب مزارع', page: 'farmerStmt' },
-    { label: 'كشف استحقاقات المزارعين', page: 'entitlements' },
+  { id: 'farmers', label: 'بيانات المزارع', icon: 'leaf', tabs: [
+    { label: 'صرف فواتير المزارعين', page: 'payouts', key: 'F6' },
+    { label: 'كشف المزارع', page: 'farmerStmt', key: 'F8' },
+    { label: 'استحقاقات المزارعين', page: 'entitlements' },
     { label: 'فواتير المزارعين', page: 'invoices' },
     { label: 'قائمة المزارعين', page: 'farmers' },
   ] },
-  { id: 'intake', label: 'تثبيت البضائع', items: [
-    { label: 'تثبيت البضائع', page: 'intake' },
-    { label: 'كشف البيات (الباقي)', page: 'leftover' },
+  { id: 'intake', label: 'تثبيت البضائع', icon: 'box', tabs: [
+    { label: 'تثبيت البضائع', page: 'intake', key: 'F3' },
+    { label: 'كشف البيات', page: 'leftover' },
   ] },
-  { id: 'accounts', label: 'فتح الحساب', items: [
-    { label: 'فتح حساب مشترٍ', page: 'buyers', opts: { add: true } },
-    { label: 'فتح حساب مزارع', page: 'farmers', opts: { add: true } },
+  { id: 'accounts', label: 'فتح الحساب', icon: 'uplus', tabs: [
+    { label: 'حساب مشترٍ', page: 'buyers' },
+    { label: 'حساب مزارع', page: 'farmers' },
   ] },
-  { id: 'import', label: 'المستورد', items: [
-    { label: 'بيع مستورد (عادي/وزن)', page: 'sales', opts: { mode: 'import_piece' } },
-    { label: 'فواتير المستورد من/إلى', page: 'invoices' },
+  { id: 'import', label: 'المستورد', icon: 'truck', tabs: [
+    { label: 'بيع مستورد', page: 'sales', opts: { mode: 'import_piece' } },
+    { label: 'فواتير المستورد', page: 'invoices' },
   ] },
-  { id: 'accounting', label: 'المحاسبة', items: [
-    { label: 'إدخال عمليات القبض', page: 'receipts' },
+  { id: 'accounting', label: 'المحاسبة', icon: 'calc', tabs: [
+    { label: 'إدخال عمليات القبض', page: 'receipts', key: 'F4' },
     { label: 'النتائج', page: 'results', min: 'accountant' },
   ] },
-  { id: 'collection', label: 'كشوفات التحصيل', items: [
-    { label: 'كشف التحصيل (خارجي/الكل)', page: 'collection' },
+  { id: 'collection', label: 'كشوفات التحصيل', icon: 'wallet', tabs: [
+    { label: 'كشف التحصيل', page: 'collection' },
     { label: 'كشف حساب مشترٍ', page: 'buyerStmt' },
+    { label: 'الخشب', page: 'crates' },
   ] },
-  { id: 'print', label: 'الطباعة', items: [
-    { label: 'النتائج', page: 'results', min: 'accountant' },
-    { label: 'طباعة فواتير المزارعين', page: 'invoices' },
+  { id: 'print', label: 'الطباعة', icon: 'print', tabs: [
+    { label: 'فواتير المزارعين', page: 'invoices' },
     { label: 'كشف التحصيل', page: 'collection' },
     { label: 'استحقاقات المزارعين', page: 'entitlements' },
+    { label: 'النتائج', page: 'results', min: 'accountant' },
   ] },
-  { id: 'employees', label: 'الموظفون', min: 'accountant', items: [{ label: 'الرواتب والسلف', page: 'employees' }] },
-  { id: 'expenses', label: 'المصاريف', min: 'accountant', items: [{ label: 'تعبئة وكشف المصاريف', page: 'expenses' }] },
-  { id: 'subsidy', label: 'الدعم والمسترد', min: 'accountant', items: [{ label: 'الدعم والمسترد وأرصدته', page: 'subsidies' }] },
-  { id: 'cash', label: 'الصندوق', min: 'accountant', items: [
+  { id: 'employees', label: 'الموظفون', icon: 'brief', min: 'accountant', tabs: [{ label: 'الرواتب والسلف', page: 'employees' }] },
+  { id: 'expenses', label: 'المصاريف', icon: 'coin', min: 'accountant', tabs: [{ label: 'تعبئة وكشف المصاريف', page: 'expenses' }] },
+  { id: 'subsidy', label: 'الدعم والمسترد', icon: 'hand', min: 'accountant', tabs: [{ label: 'الدعم والمسترد', page: 'subsidies' }] },
+  { id: 'cash', label: 'الصندوق', icon: 'safe', min: 'accountant', tabs: [
     { label: 'حركات الصندوق', page: 'cash' },
     { label: 'الشيكات', page: 'cheques' },
   ] },
-  { id: 'crates', label: 'الخشب', items: [{ label: 'العبوات المستردة', page: 'crates' }] },
-  { id: 'posting', label: 'الترحيل', min: 'accountant', items: [{ label: 'ترحيل بيانات اليوم', page: 'posting' }] },
+  { id: 'charts', label: 'مخططات', icon: 'chart', min: 'accountant', tabs: [{ label: 'النتائج والمخططات', page: 'results' }] },
+  { id: 'posting', label: 'الترحيل', icon: 'lock', min: 'accountant', tabs: [{ label: 'ترحيل البيانات', page: 'posting' }] },
+  { id: 'edits', label: 'التعديلات', icon: 'edit', tabs: [
+    { label: 'لوحة التعديلات', page: 'edits', min: 'accountant' },
+    { label: 'مراجعة اليومية', page: 'daybook' },
+    { label: 'تعديلات اليوم ومن/إلى', page: 'audit', min: 'owner' },
+  ] },
+  { id: 'settings', label: 'الإعدادات', icon: 'gear', min: 'owner', tabs: [
+    { label: 'الشركة والنسب', page: 'settings' },
+    { label: 'المستخدمون', page: 'users' },
+  ] },
 ];
+/** بعد هذه الأقسام يأتي فاصل في القائمة (التعديلات والإعدادات تحته) */
+export const SEPARATOR_BEFORE = 'edits';
 
-/** الأزرار الجانبية السريعة كما في البرنامج الأصلي */
-export const QUICK: MenuItem[] = [
-  { label: 'تعديلات اليوم', page: 'audit', opts: { today: true }, min: 'owner' },
-  { label: 'تعديلات من وإلى', page: 'audit', min: 'owner' },
-  { label: 'لوحة التعديلات', page: 'edits', min: 'accountant' },
-  { label: 'كشف البيات', page: 'leftover' },
-];
+const STATUS = {
+  late: { label: 'متأخر', badge: 'bad', stripe: 'r' },
+  watch: { label: 'متابعة', badge: 'warn', stripe: 'a' },
+  ok: { label: 'منتظم', badge: 'good', stripe: 'g' },
+} as const;
 
-export function Home({ me, go }: { me: Me; go: (page: string, opts?: Record<string, unknown>) => void }) {
-  const sections = SECTIONS.filter((s) => !s.min || can(me, s.min));
-  const [sel, setSel] = useState(sections[0].id);
+export function Dashboard({ me, go, openInvoice }: { me: { display_name: string; role: Role }; go: (section: string, tab?: number) => void; openInvoice: (farmerId: number, invoiceNo: number) => void }) {
   const [d, setD] = useState<any>(null);
-  useEffect(() => { api('/reports/daily?date=' + today()).then(setD).catch(() => {}); }, []);
-  const section = sections.find((s) => s.id === sel) ?? sections[0];
-  const items = section.items.filter((i) => !i.min || can(me, i.min));
-
+  const [settings, setSettings] = useState<any>(null);
+  useEffect(() => {
+    api('/reports/dashboard?date=' + today()).then(setD).catch(() => {});
+    api('/settings').then(setSettings).catch(() => {});
+  }, []);
+  if (!d) return <div className="empty">جارٍ التحميل…</div>;
+  const max = Math.max(1, ...d.days.map((x: any) => x.gross));
+  const firstName = me.display_name.split(' ')[0];
   return (
     <div className="stack">
       <div className="page-head">
-        <div><h1>الرئيسية</h1><div className="muted">اختر القسم ثم الخيار. اختصارات: F2 البيع، F3 التثبيت، F4 القبض، F6 التسديد</div></div>
-        <div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{today()}</div>
+        <div><h1>مرحباً {firstName}</h1><p className="muted">ملخص حركة السوق اليوم{settings?.shop_title ? ' · ' + settings.shop_title : ''}</p></div>
+        <div className="row">
+          <button className="btn" onClick={() => go('print')}><Icon name="print" size={16} /> طباعة فاتورة</button>
+          <button className="btn primary" onClick={() => go('daily', 0)}><Icon name="plus" size={16} /> بيع جديد <span style={{ opacity: 0.7, fontSize: 11 }}>F2</span></button>
+        </div>
       </div>
-      {d && (
-        <div className="grid g4">
-          <div className="card stat"><div className="label">مبيعات اليوم</div><div className="value">{jd(d.totalGross)}</div></div>
-          <div className="card stat"><div className="label">عمولة اليوم</div><div className="value pos">{jd(d.totalCommission)}</div></div>
-          <div className="card stat"><div className="label">المقبوض اليوم</div><div className="value">{jd(d.payments)}</div></div>
-          <div className="card stat"><div className="label">المصروف للمزارعين</div><div className="value">{jd(d.payouts)}</div></div>
+
+      {!d.closed && d.invoices.length > 0 && (
+        <div className="alert warn banner">
+          <Icon name="alert" size={17} />
+          <span>تنبيه: <b className="num">{d.invoices.length}</b> فاتورة اليوم لم تُرحّل بعد{d.lastClosing ? <> · آخر ترحيل: <span className="num">{d.lastClosing.date}</span></> : ''}</span>
+          {me.role !== 'entry' && <button className="link" onClick={() => go('posting')}>ترحيل البيانات</button>}
         </div>
       )}
-      <div className="menu-grid">
-        <div className="card menu-col">
-          <div className="menu-title">الأقسام</div>
-          {sections.map((s) => (
-            <button key={s.id} className={'menu-row ' + (s.id === sel ? 'on' : '')} onClick={() => setSel(s.id)} onDoubleClick={() => items[0]?.page && go(items[0].page!, items[0].opts)}>
-              {s.label}
-            </button>
+
+      <div className="grid g4">
+        <Stat icon="daily" label="مبيعات اليوم" value={jd(d.today.gross)} unit="د.أ"
+          sub={d.today.vsYesterday === null ? `${d.today.lines} سطر` : `${d.today.vsYesterday >= 0 ? '▲' : '▼'} ${Math.abs(d.today.vsYesterday)}% عن أمس`} subTone={d.today.vsYesterday !== null && d.today.vsYesterday < 0 ? 'bad' : 'acc'} />
+        <Stat icon="calc" label="عمولة اليوم" value={jd(d.today.commission)} unit="د.أ" sub={`${d.today.invoices} فاتورة · ${d.today.lines} سطر`} subTone="good" />
+        <Stat icon="wallet" label="ديون المشترين" value={jd(d.buyersDebt.total)} unit="د.أ" sub={`${d.buyersDebt.late} مشترٍ متأخر`} subTone="bad" />
+        <Stat icon="leaf" label="مستحق للمزارعين" value={jd(d.farmersOwed.total)} unit="د.أ" sub={`${d.farmersOwed.count} مزارع لهم رصيد`} subTone="warn" />
+      </div>
+
+      <div className="grid" style={{ gridTemplateColumns: '1.55fr 1fr' }}>
+        <div className="card">
+          <div className="card-head"><h2>المبيعات آخر 14 يوماً</h2>
+            <span className="badge acc">مقبوض اليوم <span className="num">{jd(d.payments.total)}</span></span>
+            {me.role !== 'entry' && <a onClick={() => go('charts')}>النتائج</a>}</div>
+          <div className="bars">
+            {d.days.map((x: any, i: number) => (
+              <div key={x.date} className={'b' + (i === d.days.length - 1 ? ' on' : '')} title={`${x.date}: ${jd(x.gross)}`}>
+                <i style={{ height: `${(x.gross / max) * 100}%` }} /><span>{Number(x.date.slice(8))}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="card" style={{ padding: 0 }}>
+          <div className="card-head" style={{ padding: '14px 16px 0' }}><h2>فواتير اليوم</h2><a onClick={() => go('daily', 1)}>عرض الكل</a></div>
+          {d.invoices.length === 0 && <div className="empty">لا توجد فواتير اليوم بعد</div>}
+          {d.invoices.slice(0, 5).map((v: any) => (
+            <div key={v.invoice_no + '/' + v.farmer_id} className="row click" style={{ alignItems: 'center', padding: '10px 16px', borderTop: '1px solid var(--border)', cursor: 'pointer' }}
+              onClick={() => openInvoice(v.farmer_id, v.invoice_no)}>
+              <span className="ref num">#{v.invoice_no}</span>
+              <div style={{ flex: 1 }}><div style={{ fontWeight: 600, fontSize: 13.5 }}>{v.farmer_name}</div><div className="muted" style={{ fontSize: 12 }}>شحنة <span className="num">{v.shipment_no}</span> · {v.lines} سطر</div></div>
+              <b className="num">{jd(v.gross)}</b>
+              <span className={'badge ' + (d.closed ? 'good' : 'warn')}>{d.closed ? 'مرحّلة' : 'غير مرحّلة'}</span>
+            </div>
           ))}
         </div>
-        <div className="card menu-col">
-          <div className="menu-title">{section.label}</div>
-          {items.map((i) => (
-            <button key={i.label} className="menu-row action" disabled={i.soon || !i.page} onClick={() => i.page && go(i.page, i.opts)}>
-              {i.label}{i.soon && <span className="badge" style={{ marginInlineStart: 8 }}>قريباً</span>}
-            </button>
-          ))}
-        </div>
-        <div className="menu-quick">
-          {QUICK.filter((q) => !q.min || can(me, q.min)).map((q) => (
-            <button key={q.label} className="btn quick" onClick={() => q.page && go(q.page, q.opts)}>{q.label}</button>
-          ))}
-          <button className="btn primary quick" onClick={() => go('sales')}>بيع جديد (F2)</button>
-          <button className="btn quick" onClick={() => go('receipts')}>قبض (F4)</button>
-        </div>
+      </div>
+
+      <div className="card" style={{ padding: 0 }}>
+        <div className="card-head" style={{ padding: '14px 16px 0' }}><h2>مشترون يحتاجون متابعة</h2><a onClick={() => go('collection')}>كشف التحصيل</a></div>
+        <table>
+          <thead><tr><th style={{ width: 4, padding: 0 }}></th><th>الرقم</th><th>المشتري</th><th>المديونية</th><th>آخر دفعة</th><th>الحالة</th></tr></thead>
+          <tbody>
+            {d.followUp.length === 0 && <tr><td colSpan={6} className="empty">لا توجد ديون مستحقة</td></tr>}
+            {d.followUp.map((b: any) => {
+              const s = STATUS[b.status as keyof typeof STATUS];
+              return (
+                <tr key={b.id} className="click" onClick={() => go('buyers', 0)}>
+                  <td className={'stripe ' + s.stripe}><i /></td>
+                  <td className="ref num">{b.id}</td>
+                  <td><div className="person"><Avatar name={b.name} id={b.id} sm />{b.name}</div></td>
+                  <td className="n" style={{ fontWeight: 600 }}>{jd(b.debt)} د.أ</td>
+                  <td>{b.days_since === null ? 'لم يدفع' : b.days_since === 0 ? 'اليوم' : <><span className="num">{b.days_since}</span> يوم</>}</td>
+                  <td><span className={'badge ' + s.badge}>{s.label}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

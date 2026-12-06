@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, setToken, type Me } from '../api';
+import { Logo } from '../icons';
 
 /** إعداد أول تشغيل: بيانات الشركة ثم حساب صاحب العمل */
 export function Setup({ needCompany, onDone }: { needCompany: boolean; onDone: (me: Me) => void }) {
@@ -39,6 +40,7 @@ export function Setup({ needCompany, onDone }: { needCompany: boolean; onDone: (
   return (
     <div className="center-screen">
       <div className="card auth-card" style={{ maxWidth: 640 }}>
+        <div className="brand" style={{ padding: '0 0 16px', marginBottom: 16 }}><Logo size={46} /><div><b>ميزان</b><small>برنامج كمسيون الخضار والفواكه</small></div></div>
         <h1>{needCompany ? 'أهلاً بك — إعداد البرنامج' : 'إنشاء حساب صاحب العمل'}</h1>
         {needCompany && <div className="muted" style={{ marginBottom: 14 }}>الخطوة {step} من 2 · {step === 1 ? 'بيانات الشركة' : 'حساب صاحب العمل'}</div>}
         {step === 1 ? (
@@ -106,15 +108,17 @@ export function Login({ title, onDone }: { title: string; onDone: (me: Me) => vo
   return (
     <div className="center-screen">
       <div className="card auth-card">
-        <div className="brand" style={{ padding: 0, marginBottom: 16 }}>
-          <div className="logo">{(title || 'ك').trim().charAt(0)}</div>
-          <div><b>{title || 'برنامج الكمسيون'}</b><small>تسجيل الدخول</small></div>
+        <div className="brand" style={{ padding: '0 0 16px', marginBottom: 18 }}>
+          <Logo size={46} />
+          <div><b>ميزان</b><small>{title || 'كمسيون خضار وفواكه'}</small></div>
         </div>
+        <h1 style={{ fontSize: 19 }}>تسجيل الدخول</h1>
+        <p className="muted" style={{ margin: '0 0 16px', fontSize: 13 }}>أدخل اسم المستخدم وكلمة السر</p>
         <div className="stack">
           <label className="f">اسم المستخدم<input autoFocus value={u} onChange={(e) => setU(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} /></label>
           <label className="f">كلمة السر<input type="password" value={p} onChange={(e) => setP(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} /></label>
           {err && <div className="alert err">{err}</div>}
-          <button className="btn primary" onClick={go}>دخول</button>
+          <button className="btn primary" onClick={go} style={{ minHeight: 42 }}>دخول</button>
         </div>
       </div>
     </div>
