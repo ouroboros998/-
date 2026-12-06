@@ -178,13 +178,22 @@ export function Settings() {
           <label className="f" style={{ width: 240 }}>صنف جديد<input value={newItem} onChange={(e) => setNewItem(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addItem()} /></label>
           <button className="btn" onClick={addItem}>إضافة</button>
         </div>
-        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>اضغط على الصنف لجعل عبواته «خشب مسترد» (تُحسب على المشتري في قسم الخشب).</div>
-        <div className="row" style={{ gap: 6 }}>{items.map((i) => (
-          <button key={i.id} className={'badge ' + (i.returnable ? 'acc' : '')} style={{ border: 0, cursor: 'pointer' }}
-            onClick={async () => { await api('/items/' + i.id, { method: 'PUT', body: { returnable: !i.returnable } }); setItems(await api('/items')); }}>
-            {i.name}{i.returnable ? ' · خشب' : ''}
-          </button>
-        ))}</div>
+        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>«نسبة البلدية» تُستعمل في حاسبة المتفرقة: وزن البضاعة × النسبة. «خشب مسترد» يعني أن عبواته تُحسب على المشتري.</div>
+        <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+          <table>
+            <thead><tr><th>الصنف</th><th className="n">نسبة البلدية (دينار/كغم)</th><th>العبوات</th></tr></thead>
+            <tbody>{items.map((i) => (
+              <tr key={i.id}>
+                <td><b>{i.name}</b></td>
+                <td className="n"><input className="num" style={{ width: 110, minHeight: 32 }} defaultValue={i.municipal_rate || ''} placeholder="0"
+                  onBlur={async (e) => { const v = Number(e.target.value) || 0; if (v !== (i.municipal_rate || 0)) { await api('/items/' + i.id, { method: 'PUT', body: { municipal_rate: v } }); setItems(await api('/items')); } }} /></td>
+                <td><button className={'badge ' + (i.returnable ? 'acc' : '')} style={{ border: 0, cursor: 'pointer' }}
+                  onClick={async () => { await api('/items/' + i.id, { method: 'PUT', body: { returnable: !i.returnable } }); setItems(await api('/items')); }}>
+                  {i.returnable ? 'خشب مسترد' : 'عادية'}</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

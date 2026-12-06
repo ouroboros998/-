@@ -25,6 +25,7 @@ export function initSchema(): void {
   addColumn('settings', 'setup_done', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('settings', 'paper_size', "TEXT NOT NULL DEFAULT 'A4'");
   addColumn('items', 'returnable', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('items', 'municipal_rate', 'REAL NOT NULL DEFAULT 0');
   db.prepare(`INSERT OR IGNORE INTO settings (id) VALUES (1)`).run();
   // قاعدة شركة قائمة (منقولة من البرنامج القديم): بياناتها موجودة، فلا نعيد سؤالها
   db.prepare(`UPDATE settings SET setup_done=1 WHERE id=1 AND setup_done=0 AND shop_title <> ''`).run();

@@ -116,7 +116,7 @@ export default function App() {
     new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(now);
 
   return (
-    <div className="app">
+    <div className={'app' + (tab.page === 'sales' && !inv ? ' compact' : '')}>
       {toast.node}
       <aside className="side no-print">
         <div className="brand"><Logo /><div><b>ميزان</b><small>{settings?.shop_title || 'كمسيون خضار وفواكه'}</small></div></div>
@@ -124,8 +124,8 @@ export default function App() {
           {sections.map((s) => (
             <div key={s.id}>
               {s.id === SEPARATOR_BEFORE && <div className="sep" />}
-              <button className={s.id === section.id && !inv ? 'active' : ''} onClick={() => go(s.id)}>
-                <Icon name={s.icon} />{s.label}
+              <button className={s.id === section.id && !inv ? 'active' : ''} title={s.label} onClick={() => go(s.id)}>
+                <Icon name={s.icon} /><span className="lbl">{s.label}</span>
               </button>
             </div>
           ))}

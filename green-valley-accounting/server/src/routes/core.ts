@@ -115,6 +115,7 @@ core.put('/items/:id', requireRole('accountant'), (req, res) => {
   if ('returnable' in req.body) p.returnable = req.body.returnable ? 1 : 0;
   if ('default_mode' in req.body) p.default_mode = req.body.default_mode === 'weight' ? 'weight' : 'piece';
   if ('active' in req.body) p.active = req.body.active ? 1 : 0;
+  if ('municipal_rate' in req.body) p.municipal_rate = Number(req.body.municipal_rate) || 0;
   const keys = Object.keys(p);
   if (keys.length) db.prepare(`UPDATE items SET ${keys.map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...p, id });
   audit('items', id, 'update', before, p, uid(req));
@@ -161,16 +162,54 @@ core.get('/shipments/next', (req, res) => {
       UNION ALL SELECT shipment_no FROM sale_lines WHERE farmer_id=? AND shipment_no IS NOT NULL)`).get(farmerId, farmerId) as any;
   ok(res, { shipment_no: (last?.n ?? 0) + 1, continuing: false, last: last?.n ?? null });
 });
+/**
+ * بضاعة الشحنة: المثبّت والمباع والباقي لكل صنف،
+ * و«بيات» = ما بقي منه من الأيام السابقة على نفس الشحنة.
+ */
 core.get('/stock', (req, res) => {
   const farmerId = Number(req.query.farmer_id), shipNo = Number(req.query.shipment_no);
+  const date = String(req.query.date ?? todayStr());
   const ship = db.prepare('SELECT id FROM shipments WHERE farmer_id=? AND shipment_no=?').get(farmerId, shipNo) as any;
-  const intake = ship ? db.prepare('SELECT item_name, SUM(qty) q FROM intake_lines WHERE shipment_id=? GROUP BY item_name').all(ship.id) as any[] : [];
-  const sold = db.prepare('SELECT item_name, SUM(qty + qty_info + unloaded) q FROM sale_lines WHERE farmer_id=? AND shipment_no=? GROUP BY item_name').all(farmerId, shipNo) as any[];
+  const intake = ship ? db.prepare(`SELECT item_name, SUM(qty) q, SUM(CASE WHEN date < ? THEN qty ELSE 0 END) qb FROM intake_lines WHERE shipment_id=? GROUP BY item_name`).all(date, ship.id) as any[] : [];
+  const sold = db.prepare(`SELECT item_name, SUM(qty + qty_info + unloaded) q, SUM(CASE WHEN date < ? THEN qty + qty_info + unloaded ELSE 0 END) qb
+    FROM sale_lines WHERE farmer_id=? AND shipment_no=? GROUP BY item_name`).all(date, farmerId, shipNo) as any[];
   const names = new Set([...intake.map((r) => r.item_name), ...sold.map((r) => r.item_name)]);
   ok(res, [...names].map((n) => {
-    const i = nz(intake.find((r) => r.item_name === n)?.q), s = nz(sold.find((r) => r.item_name === n)?.q);
-    return { item_name: n, intake: i, sold: s, remaining: i - s };
+    const i = intake.find((r) => r.item_name === n), s = sold.find((r) => r.item_name === n);
+    const carried = nz(i?.qb) - nz(s?.qb);
+    return { item_name: n, intake: nz(i?.q), sold: nz(s?.q), remaining: nz(i?.q) - nz(s?.q), carried: carried > 0 ? carried : 0 };
   }));
+});
+/** رصيد سريع لمشترٍ أو مزارع (لشاشة الإدخال) */
+core.get('/balance/:kind/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (req.params.kind === 'buyer') {
+    const lines = db.prepare('SELECT * FROM sale_lines WHERE buyer_id=?').all(id) as any[];
+    const paid = (db.prepare('SELECT COALESCE(SUM(amount),0) s FROM buyer_payments WHERE buyer_id=?').get(id) as any).s;
+    return ok(res, { balance: money(lines.reduce((s, l) => s + buyerPrice(toSaleLine(l)), 0) - nz(paid)) });
+  }
+  const lines = db.prepare('SELECT * FROM sale_lines WHERE farmer_id=?').all(id) as any[];
+  const out = (db.prepare('SELECT COALESCE(SUM(amount),0) s FROM farmer_payouts WHERE farmer_id=?').get(id) as any).s;
+  ok(res, { balance: money(lines.reduce((s, l) => s + netToFarmer(toSaleLine(l)), 0) - nz(out)) });
+});
+/**
+ * الأجور والمتفرقة تُسجَّل مرة واحدة للفاتورة (على أول سطر).
+ * تعديلها بعد ذلك للمحاسب فما فوق، ويُسجَّل في سجل التعديلات.
+ */
+core.put('/invoices/:farmerId/:invoiceNo/charges', requireRole('accountant'), (req, res) => {
+  const fid = Number(req.params.farmerId), inv = Number(req.params.invoiceNo);
+  const rows = db.prepare('SELECT * FROM sale_lines WHERE farmer_id=? AND invoice_no=? ORDER BY id').all(fid, inv) as any[];
+  if (!rows.length) return bad(res, 'الفاتورة غير موجودة', 404);
+  const wages = Number(req.body.wages) || 0, wages2 = Number(req.body.wages2) || 0;
+  const before = { wages: rows.reduce((s, r) => s + nz(r.wages), 0), wages2: rows.reduce((s, r) => s + nz(r.wages2), 0) };
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE sale_lines SET wages=0, wages2=0 WHERE farmer_id=? AND invoice_no=?').run(fid, inv);
+    db.prepare('UPDATE sale_lines SET wages=?, wages2=? WHERE id=?').run(wages, wages2, rows[0].id);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  audit('sale_lines', rows[0].id, 'update', before, { wages, wages2, invoice_no: inv }, uid(req));
+  ok(res, { wages, wages2 });
 });
 
 /* ---------- سطور البيع ---------- */

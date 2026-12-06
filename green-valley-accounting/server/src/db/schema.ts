@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS items (
   name          TEXT    NOT NULL UNIQUE,
   default_mode  TEXT    NOT NULL DEFAULT 'piece',  -- piece | weight
   returnable    INTEGER NOT NULL DEFAULT 0,        -- عبوة خشب مستردة
+  municipal_rate REAL   NOT NULL DEFAULT 0,        -- رسوم البلدية لكل كغم (لحاسبة المتفرقة)
   active        INTEGER NOT NULL DEFAULT 1
 );
 
