@@ -56,6 +56,9 @@ export function Parties({ kind, canEdit }: { kind: 'farmers' | 'buyers'; canEdit
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<any>(null);
   const load = () => api('/' + kind).then(setRows);
+  const [st, setSt] = useState<any>(null);
+  useEffect(() => { api('/settings').then(setSt).catch(() => {}); }, []);
+  const P = (v: number | undefined, d: number) => +(((v ?? d) * 100).toFixed(2));
   useEffect(() => { load(); setEdit(null); }, [kind]);
   const isF = kind === 'farmers';
   const shown = rows.filter((r) => !q || r.name.includes(q) || String(r.id) === q).slice(0, 300);
@@ -74,7 +77,7 @@ export function Parties({ kind, canEdit }: { kind: 'farmers' | 'buyers'; canEdit
 
   const open = (r?: any) => setEdit(r
     ? { ...r, commission_rate: +(r.commission_rate * 100).toFixed(2), seller_fee_rate: +((r.seller_fee_rate ?? 0) * 100).toFixed(2), buyer_fee_rate: +((r.buyer_fee_rate ?? 0) * 100).toFixed(2) }
-    : isF ? { name: '', commission_rate: 6, porterage: 1, seller_fee_rate: 0 } : { name: '', buyer_fee_rate: 2, is_internal: 0 });
+    : isF ? { name: '', commission_rate: P(st?.default_commission, 0.06), porterage: st?.default_porterage ?? 1, seller_fee_rate: P(st?.default_seller_fee, 0) } : { name: '', buyer_fee_rate: P(st?.default_buyer_fee, 0.02), is_internal: 0 });
 
   return (
     <div className="stack">
@@ -95,6 +98,10 @@ export function Parties({ kind, canEdit }: { kind: 'farmers' | 'buyers'; canEdit
                 <label className="f" style={{ width: 110 }}>الكمسيون %<input className="num" value={edit.commission_rate} onChange={(e) => setEdit({ ...edit, commission_rate: e.target.value })} /></label>
                 <label className="f" style={{ width: 110 }}>العتالة (قرش)<input className="num" value={edit.porterage} onChange={(e) => setEdit({ ...edit, porterage: e.target.value })} /></label>
                 <label className="f" style={{ width: 110 }}>رسوم البلدية %<input className="num" value={edit.seller_fee_rate} onChange={(e) => setEdit({ ...edit, seller_fee_rate: e.target.value })} /></label>
+                {st && <div className="seg" style={{ alignSelf: 'flex-end' }}>
+                  <button title="النسبة العامة من الإعدادات" onClick={() => setEdit({ ...edit, commission_rate: P(st.default_commission, 0.06), seller_fee_rate: P(st.default_seller_fee, 0), porterage: st.default_porterage ?? 1 })}>النسبة العامة</button>
+                  <button title="الكمسيون المخفّض من الإعدادات" onClick={() => setEdit({ ...edit, commission_rate: P(st.low_commission_rate, 0.03) })}>المخفّض {P(st.low_commission_rate, 0.03)}%</button>
+                </div>}
               </>
             ) : (
               <>
@@ -113,12 +120,12 @@ export function Parties({ kind, canEdit }: { kind: 'farmers' | 'buyers'; canEdit
       <div className="row"><label className="f" style={{ width: 260 }}>بحث<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="الاسم أو الرقم" /></label></div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th className="n">الرقم</th><th>الاسم</th><th>الهاتف</th>{isF ? <><th className="n">الكمسيون</th><th className="n">العتالة</th></> : <><th className="n">الرسوم</th><th>النوع</th></>}<th></th></tr></thead>
+          <thead><tr><th className="n">الرقم</th><th>الاسم</th><th>الهاتف</th>{isF ? <><th className="n">الكمسيون</th><th className="n">البلدية</th><th className="n">العتالة</th></> : <><th className="n">الرسوم</th><th>النوع</th></>}<th></th></tr></thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.id}><td className="n">{r.id}</td><td>{r.name}</td><td className="num">{r.phone ?? ''}</td>
-                {isF ? <><td className="n">{(r.commission_rate * 100).toFixed(0)}%</td><td className="n">{r.porterage}</td></>
-                  : <><td className="n">{(r.buyer_fee_rate * 100).toFixed(0)}%</td><td>{r.is_internal ? <span className="badge">داخلي</span> : ''}</td></>}
+                {isF ? <><td className="n">{+(r.commission_rate * 100).toFixed(2)}% {st && Math.abs(r.commission_rate - st.default_commission) > 1e-9 && <span className="badge warn">خاص</span>}</td><td className="n">{+((r.seller_fee_rate ?? 0) * 100).toFixed(2)}%</td><td className="n">{r.porterage}</td></>
+                  : <><td className="n">{+(r.buyer_fee_rate * 100).toFixed(2)}% {st && Math.abs(r.buyer_fee_rate - st.default_buyer_fee) > 1e-9 && <span className="badge warn">خاص</span>}</td><td>{r.is_internal ? <span className="badge">داخلي</span> : ''}</td></>}
                 <td>{canEdit && <button className="btn sm" onClick={() => open(r)}>تعديل</button>}</td></tr>
             ))}
           </tbody>
