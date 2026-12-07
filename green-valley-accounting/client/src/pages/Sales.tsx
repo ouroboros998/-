@@ -40,8 +40,11 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   const [lines, setLines] = useState<any[]>([]);
   const [totals, setTotals] = useState<any>(null);
   const [stock, setStock] = useState<any[]>([]);
-  const [inItem, setInItem] = useState<any>(null);
-  const [inQty, setInQty] = useState('');
+  const [intakeQty, setIntakeQty] = useState('');
+  const [addMore, setAddMore] = useState(false);
+  const [invText, setInvText] = useState('');
+  const navRef = useRef<any>(null); // فاتورة قديمة مفتوحة بالتنقل
+  const lastItem = useRef<any>(null);
   const [pay, setPay] = useState<{ amount: string } | null>(null);
   const [editCharges, setEditCharges] = useState<{ wages: string; misc: string } | null>(null);
 
@@ -57,7 +60,7 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   const rPrice = useRef<HTMLInputElement>(null);
   const rWages = useRef<HTMLInputElement>(null);
   const rMisc = useRef<HTMLInputElement>(null);
-  const rInQty = useRef<HTMLInputElement>(null);
+  const rIntake = useRef<HTMLInputElement>(null);
 
   const isUnload = mode === 'unload';
   const byWeight = mode === 'weight' || mode === 'import_weight';
@@ -77,6 +80,8 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F3') { e.preventDefault(); newInvoice(); }
+      else if (e.key === 'PageUp') { e.preventDefault(); navTo('prev'); }
+      else if (e.key === 'PageDown') { e.preventDefault(); navTo('next'); }
       else if (e.key === 'Escape' && editing) { e.preventDefault(); clearLine(); }
     };
     window.addEventListener('keydown', onKey);
@@ -89,12 +94,20 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
     setFarmerBal(null);
     if (!farmer) { setShipment(''); setShip(null); return; }
     api(`/balance/farmer/${farmer.id}`).then((r: any) => setFarmerBal(r.balance)).catch(() => {});
+    const nav = navRef.current;
+    if (nav && nav.farmer_id === farmer.id) {
+      navRef.current = null;
+      setShipment(String(nav.shipment_no));
+      setShip({ continuing: true, last: nav.shipment_no, manual: false });
+      return;
+    }
     api(`/shipments/next?farmer_id=${farmer.id}&date=${date}`).then((r: any) => {
       setShipment(String(r.shipment_no));
       setShip({ continuing: r.continuing, last: r.last ?? (r.continuing ? r.shipment_no : null), manual: false });
     });
   }, [farmer, date]);
 
+  useEffect(() => { setInvText(invoiceNo ? String(invoiceNo) : ''); }, [invoiceNo]);
   useEffect(() => {
     if (!farmer || !shipment) { setInvoiceNo(null); return; }
     api(`/invoices/resolve?farmer_id=${farmer.id}&shipment_no=${shipment}`).then((r: any) => setInvoiceNo(r.invoice_no));
@@ -196,16 +209,36 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
     setTimeout(() => (unl ? rQty : rBuyer).current?.focus(), 0);
   };
 
+  // التثبيت من سطر الإدخال: العدد الكامل للصنف اللي نزل من الشاحنة
   const addIntake = async () => {
-    if (!farmer || !shipment) return toast.err('اختر المزارع أولاً');
-    if (!inItem || !Number(inQty)) return toast.err('اختر الصنف واكتب العدد الكامل');
+    const n = Number(intakeQty);
+    if (!n) { (byWeight ? rQtyInfo : rQty).current?.focus(); return; } // فاضي: تخطّي
+    if (!farmer || !shipment || !item) return toast.err('اختر المزارع والصنف أولاً');
     try {
       const sh: any = await api('/shipments', { method: 'POST', body: { farmer_id: farmer.id, shipment_no: Number(shipment), date } });
-      await api('/intake', { method: 'POST', body: { shipment_id: sh.id, item_id: inItem.id, item_name: inItem.name, qty: Number(inQty), date } });
-      toast.ok(`ثُبّت ${inQty} عبوة ${inItem.name}`);
-      if (!item) setItem(inItem);
-      setInItem(null); setInQty(''); loadStock();
+      await api('/intake', { method: 'POST', body: { shipment_id: sh.id, item_id: item.id ?? null, item_name: item.name, qty: n, date } });
+      toast.ok(`ثُبّت ${n} عبوة ${item.name}${addMore ? ' (زيادة)' : ''}`);
+      setIntakeQty(''); setAddMore(false); loadStock();
+      setTimeout(() => (byWeight ? rQtyInfo : rQty).current?.focus(), 0);
     } catch (e: any) { toast.err(e.message); }
+  };
+  const isRegistered = (name?: string) => !!stock.find((x) => x.item_name === name && (x.intake > 0 || x.carried > 0));
+  const afterItem = () => {
+    const it = lastItem.current ?? item;
+    if (!isUnload && it && !isRegistered(it.name)) rIntake.current?.focus();
+    else (byWeight ? rQtyInfo : rQty).current?.focus();
+  };
+
+  // التنقل بين الفواتير
+  const navTo = async (dir: 'prev' | 'next' | 'exact', no?: number) => {
+    try {
+      const r: any = await api(`/invoices/nav?dir=${dir}&invoice_no=${no ?? invoiceNo ?? 0}`);
+      clearLine(); setWages(''); setMisc(''); setItem(null);
+      navRef.current = r;
+      setDate(r.date);
+      setFarmer(r.farmer);
+      setTimeout(() => rBuyer.current?.focus(), 0);
+    } catch (e: any) { toast.err(e.message); setInvText(invoiceNo ? String(invoiceNo) : ''); }
   };
 
   const quickPay = async () => {
@@ -257,11 +290,18 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
           <div className="inv">
             <span>التاريخ</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="date-in" />
-            <span>فاتورة</span><b className="no num">{invoiceNo ?? '—'}</b>
+            <span>فاتورة</span>
+            <div className="inv-nav">
+              <button title="الفاتورة السابقة (PageUp)" onClick={() => navTo('prev')}>→</button>
+              <input className="no num" value={invText} placeholder="—" title="اكتب رقم الفاتورة واضغط Enter"
+                onChange={(e) => setInvText(e.target.value.replace(/\D/g, ''))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && invText) navTo('exact', Number(invText)); }} />
+              <button title="الفاتورة التالية (PageDown)" onClick={() => navTo('next')}>←</button>
+            </div>
           </div>
         </div>
 
-        <div className={'F' + (chargesLocked ? ' locked' : '')} style={{ ['--nf' as any]: (byWeight ? 1 : 0) + (isUnload ? 0 : 1) + 3 }}>
+        <div className={'F' + (chargesLocked ? ' locked' : '')} style={{ ['--nf' as any]: (byWeight ? 1 : 0) + (isUnload ? 0 : 2) + 3 }}>
           <div className="fld f-farmer">
             <label>المزارع</label>
             <PartyPicker kind="farmers" value={farmer} onChange={(p) => { setFarmer(p); setEditing(null); }} inputRef={rFarmer} placeholder="الرقم أو الاسم" onEnter={firstFocus} />
@@ -282,9 +322,28 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
           </div>
           <div className="fld f-item">
             <label>الصنف</label>
-            <PartyPicker kind="items" value={item} onChange={setItem} inputRef={rItem} placeholder="الصنف" onEnter={() => (byWeight ? rQtyInfo : rQty).current?.focus()} />
-            <div className="hint">{remain !== undefined ? <>باقٍ منه <b className="num">{remain}</b> عبوة</> : ' '}</div>
+            <PartyPicker kind="items" value={item} onChange={(p) => { setItem(p); lastItem.current = p; setIntakeQty(''); setAddMore(false); }} inputRef={rItem} placeholder="الصنف" onEnter={afterItem} />
+            <div className="hint">{item && remain === undefined ? 'لم يُبع منه على الشحنة' : ' '}</div>
           </div>
+          {!isUnload && (() => {
+            const st = item ? stock.find((x) => x.item_name === item.name) : undefined;
+            const reg = item && isRegistered(item.name);
+            return (
+              <div className="fld f-n f-intake">
+                <label>التثبيت</label>
+                {reg && !addMore
+                  ? <div className="fake-in lock" title="مثبّت على هذه الشحنة"><Icon name="lock" size={12} /> <span className="num">{st?.intake}</span></div>
+                  : <input ref={rIntake} className="num intake-in" inputMode="numeric" value={intakeQty} disabled={!item}
+                      placeholder={addMore ? '+ زيادة' : 'العدد الكامل'} onChange={(e) => setIntakeQty(e.target.value.replace(/\D/g, ''))}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addIntake(); } else if (e.key === 'Escape') setAddMore(false); }} />}
+                <div className="hint">
+                  {reg ? <>{st?.carried ? <>بيات <b className="num">{st.carried}</b> · </> : null}باقٍ <b className="num">{st?.remaining}</b>
+                    {!addMore && <> · <button className="link" style={{ fontSize: 11.5 }} onClick={() => { setAddMore(true); setTimeout(() => rIntake.current?.focus(), 0); }}>زيادة</button></>}</>
+                    : item ? <span style={{ color: 'var(--warn)' }}>صنف جديد على الشحنة</span> : ' '}
+                </div>
+              </div>
+            );
+          })()}
           {byWeight && (
             <div className="fld f-n">
               <label>العبوات</label>
@@ -427,11 +486,6 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
                 ))}
               </tbody>
             </table>
-          </div>
-          <div className="addrow">
-            <PartyPicker kind="items" value={inItem} onChange={setInItem} placeholder="الصنف…" onEnter={() => rInQty.current?.focus()} />
-            <input ref={rInQty} className="num" placeholder="العدد" value={inQty} onChange={(e) => setInQty(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addIntake()} />
-            <button className="btn" style={{ color: 'var(--accent)', background: 'var(--accent-soft)', borderColor: 'transparent' }} onClick={addIntake}>+ تثبيت</button>
           </div>
         </div>
 

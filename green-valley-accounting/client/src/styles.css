@@ -395,3 +395,11 @@ tr.row-edit td { background: var(--warn-soft) !important; }
 .split-c > .side-form { align-self: start; }
 /* آخر عنصر بالصفحة يمتد لآخر الشاشة */
 .page > .stack:not(.split-a) > :last-child:not(.page-head):not(.grid):not(.row) { flex: 1 1 auto; }
+/* التثبيت بسطر الإدخال + التنقل بين الفواتير */
+.F .intake-in { background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 40%, transparent); }
+.F .intake-in:disabled { opacity: .5; }
+.inv-nav { display: flex; align-items: center; gap: 4px; }
+.inv-nav button { width: 30px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--accent); font-size: 18px; font-weight: 700; cursor: pointer; line-height: 1; }
+.inv-nav button:hover { background: var(--accent-soft); }
+.ent-top .inv input.no { width: 92px; min-height: 34px; padding: 2px 6px; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 9px; font-size: 19px; font-weight: 700; text-align: center !important; }
+.ent-top .inv input.no::placeholder { color: var(--accent-ink); opacity: .7; }

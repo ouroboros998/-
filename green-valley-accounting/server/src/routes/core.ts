@@ -327,6 +327,17 @@ core.get('/invoices/resolve', (req, res) => {
   const max = (db.prepare('SELECT MAX(invoice_no) m FROM sale_lines').get() as any).m ?? 0;
   ok(res, { invoice_no: max + 1, isNew: true });
 });
+/** التنقل بين الفواتير: السابقة / التالية / برقمها */
+core.get('/invoices/nav', (req, res) => {
+  const no = Number(req.query.invoice_no) || 0;
+  const dir = String(req.query.dir ?? 'exact');
+  const q = dir === 'prev' ? 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE invoice_no < ? ORDER BY invoice_no DESC, id LIMIT 1'
+    : dir === 'next' ? 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE invoice_no > ? ORDER BY invoice_no ASC, id LIMIT 1'
+    : 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE invoice_no = ? ORDER BY id LIMIT 1';
+  const r = db.prepare(q).get(no) as any;
+  if (!r) return bad(res, dir === 'exact' ? `لا توجد فاتورة رقم ${no}` : dir === 'prev' ? 'هذه أول فاتورة' : 'هذه آخر فاتورة', 404);
+  ok(res, { ...r, farmer: db.prepare('SELECT * FROM farmers WHERE id=?').get(r.farmer_id) });
+});
 core.get('/reports/invoice/:farmerId/:invoiceNo', (req, res) => {
   const fid = Number(req.params.farmerId), inv = Number(req.params.invoiceNo);
   const raw = db.prepare(`SELECT s.*, b.name AS buyer_name FROM sale_lines s LEFT JOIN buyers b ON b.id=s.buyer_id
