@@ -10,7 +10,7 @@ import { Posting, Leftover, Daybook } from './pages/Daily';
 import { Setup, Login } from './pages/Auth';
 import { Dashboard, SECTIONS, SEPARATOR_BEFORE, type Tab } from './pages/Menu';
 import { useToast } from './components';
-import { Years } from './pages/Years';
+import { Years, LegacyImport } from './pages/Years';
 import { ReportPage, PrintIndex, MoveBuyers } from './pages/Kashf';
 import { EditsPanel, Transfers, Overlaps, Attempts } from './pages/Edits';
 import { Icon, Logo, Avatar } from './icons';
@@ -115,6 +115,7 @@ export default function App() {
       case 'settings': return <Settings />;
       case 'users': return <Users me={me} />;
       case 'years': return <Years />;
+      case 'import': return <LegacyImport />;
       case 'editsPanel': return <EditsPanel />;
       case 'printIndex': return <PrintIndex settings={settings} onOpen={openInvoice} />;
       case 'moveBuyers': return <MoveBuyers />;

@@ -26,4 +26,7 @@ await build({
 const clientDist = join(root, 'client', 'dist');
 if (!existsSync(clientDist)) throw new Error('ابنِ الواجهة أولاً: npm run build --workspace client');
 cpSync(clientDist, join(out, 'client'), { recursive: true });
+// أداة جلب البيانات من البرنامج القديم
+cpSync(join(root, 'migrate', 'export-access.ps1'), join(out, 'migrate', 'export-access.ps1'));
+cpSync(join(root, 'migrate', 'access-tables.json'), join(out, 'migrate', 'access-tables.json'));
 console.log('bundled ->', out);

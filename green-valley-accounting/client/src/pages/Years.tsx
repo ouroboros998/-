@@ -88,3 +88,52 @@ export function Years() {
     </div>
   );
 }
+
+/** جلب البيانات من البرنامج القديم (ملف Access) */
+export function LegacyImport() {
+  const toast = useToast();
+  const [path, setPath] = useState('');
+  const [mode, setMode] = useState<'current' | 'archive'>('current');
+  const [year, setYr] = useState(String(Number(today().slice(0, 4)) - 1));
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<any>(null);
+  const run = async () => {
+    if (!path.trim()) return toast.err('اكتب مسار ملف البرنامج القديم');
+    if (mode === 'current' && !confirm('البيانات الحالية رح تنحفظ نسخة احتياطية، وبعدين بتنستبدل ببيانات الملف القديم. متأكد؟')) return;
+    setBusy(true); setRes(null);
+    try { const r = await api('/legacy/import', { method: 'POST', body: { path, mode, year } }); setRes(r); toast.ok('انجلبت البيانات'); }
+    catch (e: any) { toast.err(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="stack split-a">
+      {toast.node}
+      <div className="card">
+        <h2>كيف بيصير الجلب</h2>
+        <ol className="steps-list">
+          <li>ميزان بيقرأ ملف البرنامج القديم <b>للقراءة بس</b>، والملف الأصلي ما بيتعدّل.</li>
+          <li>بيجيب المزارعين والمشترين والأصناف والمزارع، وكل اليومية: البيع والقبض والسحب والتثبيت والدعم.</li>
+          <li>بيطابق كل فاتورة مع الخام والصافي اللي حسبهم البرنامج القديم، وبيعطيك النتيجة.</li>
+          <li><b>كسنة حالية:</b> بتنحفظ نسخة احتياطية من بياناتك، وبعدين بتنستبدل. <b>كأرشيف:</b> بتنحفظ سنة لحالها بتفتحها من «السنوات والأرشيف».</li>
+        </ol>
+        <div className="muted" style={{ fontSize: 12.5 }}>لازم يكون «Microsoft Access Database Engine» منزّل على الجهاز (بيجي مع Office). وسكّر البرنامج القديم قبل الجلب.</div>
+        {res && (
+          <div className="alert ok" style={{ marginTop: 12 }}>
+            <b>تم الجلب {res.mode === 'archive' ? `كأرشيف سنة ${res.year}` : 'للسنة الحالية'}.</b>
+            <div>بيع: <b className="num">{res.counts?.sale}</b> · قبض: <b className="num">{res.counts?.payment}</b> · سحب: <b className="num">{res.counts?.payout}</b> · تثبيت: <b className="num">{res.counts?.intake}</b></div>
+            <div>المطابقة: <b className="num">{res.checked}</b> فاتورة · الخام مختلف: <b className="num">{res.grossMismatch}</b> · الصافي مختلف: <b className="num">{res.netMismatch}</b></div>
+            {res.netMismatch > 0 && <div className="muted">فرق الصافي غالباً من أجور انعدّلت بالبرنامج القديم بعد آخر ترحيل.</div>}
+          </div>
+        )}
+      </div>
+      <div className="card side-form">
+        <div className="form-title"><span className="step teal"><Icon name="upload" size={13} /></span>جلب من البرنامج القديم</div>
+        <div className="row">
+          <label className="f">مسار الملف<input value={path} onChange={(e) => setPath(e.target.value)} placeholder="D:\الوادي الأخضر 2025.mdb" style={{ direction: 'ltr' }} /></label>
+          <div className="seg"><button className={mode === 'current' ? 'on' : ''} onClick={() => setMode('current')}>كسنة حالية</button><button className={mode === 'archive' ? 'on' : ''} onClick={() => setMode('archive')}>كأرشيف</button></div>
+          {mode === 'archive' && <label className="f">سنة الأرشيف<input className="num" value={year} onChange={(e) => setYr(e.target.value.replace(/\D/g, '').slice(0, 4))} /></label>}
+          <button className="btn primary" disabled={busy} onClick={run}>{busy ? 'جاري الجلب… (ممكن ياخد دقائق)' : 'جلب البيانات'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -443,3 +443,5 @@ tr.row-bad td { background: var(--danger-soft); }
 .chart-card .ax { fill: var(--muted); font-size: 12px; }
 @media print { .two-cols { grid-template-columns: 1fr 1fr; } .chart-card { break-inside: avoid; } }
 @media print { .page-break { break-after: page; } .page-break:last-child { break-after: auto; } }
+.steps-list { margin: 0 0 12px; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.topbar { flex-wrap: nowrap; } .top-tabs { flex: 1 1 auto; min-width: 0; scrollbar-width: thin; } .topbar .crumb, .topbar .sec-title, .topbar .chip, .topbar .icon-btn, .year-banner { flex: none; }
