@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, jd, qn, today, can, type Me } from '../api';
 import { PartyPicker, Stat, useToast } from '../components';
 import { PrintButtons, PrintHead } from './Reports';
+import { ReportPage } from './Kashf';
 
 /* ---------------- الترحيل اليومي ---------------- */
 export function Posting({ me }: { me: Me }) {
@@ -14,13 +15,20 @@ export function Posting({ me }: { me: Me }) {
   useEffect(load, [date]);
   const post = async () => {
     if (!pw) return toast.err('أدخل كلمة السر للتأكيد');
-    try { await api('/posting/' + date, { method: 'POST', body: { password: pw } }); setPw(''); toast.ok('تم ترحيل يوم ' + date); load(); }
+    try { await api('/posting/' + date, { method: 'POST', body: { password: pw } }); setPw(''); toast.ok('تم ترحيل يوم ' + date); load(); setShowRes(true); }
     catch (e: any) { toast.err(e.message); setPw(''); }
   };
+  const [showRes, setShowRes] = useState(false);
   const unpost = async () => {
     if (!confirm(`إلغاء ترحيل يوم ${date}؟ سيصبح قابلاً للإدخال من جديد.`)) return;
     try { await api('/posting/' + date, { method: 'DELETE' }); load(); } catch (e: any) { toast.err(e.message); }
   };
+  if (showRes) return (
+    <div className="stack">
+      <div className="row no-print"><button className="btn" onClick={() => setShowRes(false)}>رجوع للترحيل</button><span className="muted">النتائج اليومية ليوم <b className="num">{date}</b></span></div>
+      <ReportPage key={date} id="dailyResults" date={date} settings={null} />
+    </div>
+  );
   return (
     <div className="stack">
       {toast.node}
@@ -65,12 +73,14 @@ export function Posting({ me }: { me: Me }) {
             {p?.closed ? (
               <>
                 <span className="alert ok" style={{ textAlign: 'center' }}>هذا اليوم مرحّل</span>
+                <button className="btn primary" onClick={() => setShowRes(true)}>طباعة النتائج اليومية</button>
                 {can(me, 'owner') && <button className="btn danger" onClick={unpost}>إلغاء الترحيل</button>}
               </>
             ) : (
               <>
                 <label className="f">كلمة السر للتأكيد<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && post()} /></label>
                 <button className="btn primary" onClick={post}>ترحيل البيانات</button>
+                <button className="btn" onClick={() => setShowRes(true)}>معاينة النتائج قبل الترحيل</button>
               </>
             )}
           </div>

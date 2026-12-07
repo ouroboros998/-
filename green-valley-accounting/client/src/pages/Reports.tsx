@@ -11,6 +11,7 @@ export function PrintHead({ settings, title, sub }: { settings: any; title: stri
       <div className="t">{settings.shop_title}</div>
       <div>{[settings.business_type, settings.market_place].filter(Boolean).join(' — ')}</div>
       <div className="num" style={{ textAlign: 'center' }}>{[settings.phone1, settings.phone2, settings.office_phone].filter(Boolean).join(' · ')}</div>
+      {settings.print_header && <div>{settings.print_header}</div>}
       <div style={{ marginTop: 6, fontWeight: 700 }}>{title}</div>
       {sub && <div>{sub}</div>}
     </div>
@@ -246,7 +247,7 @@ export function Invoices({ onOpen }: { onOpen: (farmerId: number, invoiceNo: num
 }
 
 /** فاتورة مزارع قابلة للطباعة على A4 أو A5 */
-export function InvoiceView({ farmerId, invoiceNo, onBack }: { farmerId: number; invoiceNo: number; onBack: () => void }) {
+export function InvoiceView({ farmerId, invoiceNo, onBack, batch }: { farmerId: number; invoiceNo: number; onBack: () => void; batch?: boolean }) {
   const [d, setD] = useState<any>(null);
   useEffect(() => { api(`/reports/invoice/${farmerId}/${invoiceNo}`).then(setD); }, [farmerId, invoiceNo]);
   if (!d) return <div className="card empty">جارٍ التحميل…</div>;
@@ -255,12 +256,13 @@ export function InvoiceView({ farmerId, invoiceNo, onBack }: { farmerId: number;
   const unloaded = d.lines.filter((l: any) => l.unloaded && !l.price);
   return (
     <div className="stack">
-      <div className="row no-print"><button className="btn" onClick={onBack}>رجوع</button><span className="spacer" /><PrintButtons settings={s} /></div>
+      {!batch && <div className="row no-print"><button className="btn" onClick={onBack}>رجوع</button><span className="spacer" /><PrintButtons settings={s} /></div>}
       <div className="card">
         <div className="print-head" style={{ display: 'block' }}>
           <div className="t">{s.shop_title}</div>
           <div className="muted">{[s.business_type, s.market_place].filter(Boolean).join(' — ')}</div>
           <div className="muted num" style={{ textAlign: 'center' }}>{[s.phone1, s.phone2, s.office_phone].filter(Boolean).join(' · ')}</div>
+          {s.print_header && <div className="muted">{s.print_header}</div>}
         </div>
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
           <div><b>فاتورة مزارع رقم <span className="num">{d.invoice_no}</span></b></div>

@@ -11,6 +11,7 @@ import { posting } from './routes/posting.js';
 import { bad } from './routes/util.js';
 import { years } from './routes/years.js';
 import { edits } from './routes/edits.js';
+import { reports2 } from './routes/reports2.js';
 
 initSchema();
 
@@ -32,6 +33,7 @@ app.use('/api', requireAuth, extra);
 app.use('/api', requireAuth, posting);
 app.use('/api', requireAuth, years);
 app.use('/api', requireAuth, edits);
+app.use('/api', requireAuth, reports2);
 app.use('/api', (_req, res) => bad(res, 'مسار غير موجود', 404));
 
 // الواجهة المبنية تُخدم من نفس المنفذ

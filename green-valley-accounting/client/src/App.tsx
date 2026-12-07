@@ -11,6 +11,7 @@ import { Setup, Login } from './pages/Auth';
 import { Dashboard, SECTIONS, SEPARATOR_BEFORE, type Tab } from './pages/Menu';
 import { useToast } from './components';
 import { Years } from './pages/Years';
+import { ReportPage, PrintIndex, MoveBuyers } from './pages/Kashf';
 import { EditsPanel, Transfers, Overlaps, Attempts } from './pages/Edits';
 import { Icon, Logo, Avatar } from './icons';
 
@@ -90,6 +91,7 @@ export default function App() {
   const openFarmer = (f: any) => go('farmers', 1, f);
 
   const page = (t: Tab) => {
+    if (t.page.startsWith('report:')) return <ReportPage key={t.page} id={t.page.slice(7)} settings={settings} />;
     switch (t.page) {
       case 'dashboard': return <Dashboard me={me} go={go} openInvoice={openInvoice} />;
       case 'sales': return <Sales onOpenInvoice={openInvoice} canDelete={can(me, 'accountant')} />;
@@ -114,6 +116,8 @@ export default function App() {
       case 'users': return <Users me={me} />;
       case 'years': return <Years />;
       case 'editsPanel': return <EditsPanel />;
+      case 'printIndex': return <PrintIndex settings={settings} onOpen={openInvoice} />;
+      case 'moveBuyers': return <MoveBuyers />;
       case 'transfers': return <Transfers />;
       case 'overlaps': return <Overlaps onOpen={openInvoice} />;
       case 'attempts': return <Attempts />;

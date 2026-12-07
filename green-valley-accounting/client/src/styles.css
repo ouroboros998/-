@@ -428,3 +428,18 @@ tr.row-on td { background: var(--accent-soft); }
 .hist-item .chg s { color: var(--danger); }
 .hist-item .chg b { color: var(--good); }
 .chg-inline { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; } .chg-inline s { color: var(--danger); } .chg-inline b { color: var(--good); }
+.grid.g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .grid.g5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.spacer { flex: 1; }
+.two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.two-cols .table-wrap td, .two-cols .table-wrap th { padding: 6px 8px; font-size: 12.5px; }
+tr.row-bad td { background: var(--danger-soft); }
+.chart-card { padding: 12px 16px; }
+.chart-card .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--text-2); }
+.chart-card .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; }
+.chart-card .sw.a, .chart-card .bar-a { background: var(--accent); fill: var(--accent); }
+.chart-card .sw.b, .chart-card .bar-b { background: var(--teal); fill: var(--teal); }
+.chart-card .grid-l { stroke: var(--border); stroke-width: 1; }
+.chart-card .ax { fill: var(--muted); font-size: 12px; }
+@media print { .two-cols { grid-template-columns: 1fr 1fr; } .chart-card { break-inside: avoid; } }
+@media print { .page-break { break-after: page; } .page-break:last-child { break-after: auto; } }
