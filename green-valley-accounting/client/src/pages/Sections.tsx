@@ -1,3 +1,4 @@
+import { ChangeList } from './Edits';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, jd, today, yearStart, can, ROLE_LABEL, type Me, type Role } from '../api';
 import { PartyPicker, DateRange, Stat, enterNext, useToast } from '../components';
@@ -431,31 +432,31 @@ export function Users({ me }: { me: Me }) {
 
 /* ---------------- سجل التعديلات ---------------- */
 const TABLE_LABEL: Record<string, string> = { sale_lines: 'سطر بيع', buyer_payments: 'قبض', farmer_payouts: 'تسديد مزارع', intake_lines: 'تثبيت', farmers: 'مزارع', buyers: 'مشترٍ', settings: 'الإعدادات', users: 'مستخدم', subsidies: 'دعم', cheques: 'شيك', expenses: 'مصروف', cash_entries: 'صندوق', employees: 'موظف', employee_entries: 'حركة موظف', crate_returns: 'خشب', items: 'صنف' };
-const ACTION_LABEL: Record<string, string> = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
+const ACTION_LABEL: Record<string, string> = { insert: 'إضافة', update: 'تعديل', delete: 'حذف', transfer: 'تحويل' };
 export function Audit() {
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [rows, setRows] = useState<any[]>([]);
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => { api(`/audit?from=${from}&to=${to}`).then(setRows); }, [from, to]);
+  useEffect(() => { api(`/audit?from=${from}&to=${to}`).then((r: any[]) => setRows(r.filter((x) => x.action !== 'denied' && !String(x.after_json ?? '').includes('wrong_password')))); }, [from, to]);
   return (
     <div className="stack">
       <div className="page-head"><div><h1>سجل التعديلات</h1><div className="muted">كل حذف وتعديل مع اسم من قام به ووقته</div></div></div>
       <div className="row"><DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b); }} /></div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>على</th><th className="n">الرقم</th></tr></thead>
+          <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>على</th><th className="n">الرقم</th><th>التغيير (القديم ← الجديد)</th></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={5} className="empty">لا توجد تعديلات في هذه المدة</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="empty">لا توجد تعديلات في هذه المدة</td></tr>}
             {rows.map((r) => (
               <Fragment key={r.id}>
                 <tr className="click" onClick={() => setOpen(open === r.id ? null : r.id)}>
                   <td className="num">{r.at}</td><td>{r.user_name ?? '—'}</td>
                   <td><span className={'badge ' + (r.action === 'delete' ? '' : 'acc')} style={r.action === 'delete' ? { background: 'var(--danger-soft)', color: 'var(--danger)' } : undefined}>{ACTION_LABEL[r.action]}</span></td>
-                  <td>{TABLE_LABEL[r.table_name] ?? r.table_name}</td><td className="n">{r.row_id}</td>
+                  <td>{TABLE_LABEL[r.table_name] ?? r.table_name}</td><td className="n">{r.row_id}</td><td><ChangeList r={r} /></td>
                 </tr>
                 {open === r.id && (
-                  <tr><td colSpan={5} style={{ whiteSpace: 'pre-wrap', fontSize: 12, direction: 'ltr', textAlign: 'left' }}>
+                  <tr><td colSpan={6} style={{ whiteSpace: 'pre-wrap', fontSize: 12, direction: 'ltr', textAlign: 'left' }}>
                     {r.before_json && <div><b>قبل:</b> {r.before_json}</div>}
                     {r.after_json && <div><b>بعد:</b> {r.after_json}</div>}
                   </td></tr>

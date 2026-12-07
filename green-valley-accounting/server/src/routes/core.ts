@@ -13,7 +13,7 @@ const bodyDate = guardClosedDay((req) => (req.body?.date ? String(req.body.date)
 export const core = Router();
 
 /* ---------- الإعدادات ---------- */
-const SETTING_KEYS = ['shop_title','business_type','market_place','phone1','phone2','office_phone','fax','tax_rate','porterage_rate','default_commission','default_buyer_fee','import_fee_rate','paper_size'];
+const SETTING_KEYS = ['shop_title','business_type','market_place','phone1','phone2','office_phone','fax','tax_rate','porterage_rate','default_commission','default_buyer_fee','import_fee_rate','paper_size','default_seller_fee','default_porterage','low_commission_rate','refund_rate','print_header','print_footer','external_buyer_fee'];
 core.get('/settings', (_req, res) => ok(res, getSettings()));
 core.put('/settings', requireRole('owner'), (req, res) => {
   const sets = SETTING_KEYS.filter((k) => k in req.body);
@@ -64,7 +64,11 @@ function partyRoutes(table: 'farmers' | 'buyers') {
   core.post('/' + table, (req, res) => {
     const p: any = schema.parse(req.body);
     const s = getSettings();
-    if (table === 'farmers') p.commission_rate = req.user!.role === 'entry' || p.commission_rate === undefined ? s.default_commission : p.commission_rate;
+    if (table === 'farmers') {
+      p.commission_rate = req.user!.role === 'entry' || p.commission_rate === undefined ? s.default_commission : p.commission_rate;
+      if (req.user!.role === 'entry' || p.seller_fee_rate === undefined) p.seller_fee_rate = s.default_seller_fee ?? 0;
+      if (req.user!.role === 'entry' || p.porterage === undefined) p.porterage = s.default_porterage ?? 1;
+    }
     else p.buyer_fee_rate = req.user!.role === 'entry' || p.buyer_fee_rate === undefined ? s.default_buyer_fee : p.buyer_fee_rate;
     if (p.id !== undefined && db.prepare(`SELECT 1 FROM ${table} WHERE id=?`).get(p.id)) return bad(res, 'هذا الرقم مستخدم');
     // الرقم التالي يتجاهل المشتري الخاص 9999 (التفريغ)
@@ -324,7 +328,7 @@ core.get('/invoices/resolve', (req, res) => {
   const shipNo = Number(req.query.shipment_no);
   const existing = db.prepare('SELECT invoice_no FROM sale_lines WHERE farmer_id=? AND shipment_no=? AND invoice_no IS NOT NULL ORDER BY id DESC LIMIT 1').get(farmerId, shipNo) as any;
   if (existing) return ok(res, { invoice_no: existing.invoice_no, isNew: false });
-  const max = (db.prepare('SELECT MAX(invoice_no) m FROM sale_lines').get() as any).m ?? 0;
+  const max = Math.max((db.prepare('SELECT MAX(invoice_no) m FROM sale_lines').get() as any).m ?? 0, Number(getSettings().invoice_base) || 0);
   ok(res, { invoice_no: max + 1, isNew: true });
 });
 /** التنقل بين الفواتير: فقط فواتير اليوم المدخلة قبل الترحيل */

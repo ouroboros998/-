@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, can, setToken, hasToken, setUnauthorizedHandler, ROLE_LABEL, today, type Me } from './api';
+import { api, can, getYear, setYear, setToken, hasToken, setUnauthorizedHandler, ROLE_LABEL, today, type Me } from './api';
 import Sales from './pages/Sales';
 import Intake from './pages/Intake';
 import { Receipts, Payouts } from './pages/Cash';
@@ -10,6 +10,8 @@ import { Posting, Leftover, Daybook } from './pages/Daily';
 import { Setup, Login } from './pages/Auth';
 import { Dashboard, SECTIONS, SEPARATOR_BEFORE, type Tab } from './pages/Menu';
 import { useToast } from './components';
+import { Years } from './pages/Years';
+import { EditsPanel, Transfers, Overlaps, Attempts } from './pages/Edits';
 import { Icon, Logo, Avatar } from './icons';
 
 type Boot = { state: 'loading' } | { state: 'setup'; needCompany: boolean } | { state: 'login'; title: string } | { state: 'app' };
@@ -110,6 +112,11 @@ export default function App() {
       case 'buyers': return <Parties kind="buyers" canEdit={can(me, 'accountant')} />;
       case 'settings': return <Settings />;
       case 'users': return <Users me={me} />;
+      case 'years': return <Years />;
+      case 'editsPanel': return <EditsPanel />;
+      case 'transfers': return <Transfers />;
+      case 'overlaps': return <Overlaps onOpen={openInvoice} />;
+      case 'attempts': return <Attempts />;
       case 'audit': return <Audit />;
       case 'posting': return <Posting me={me} />;
       case 'leftover': return <Leftover settings={settings} />;
@@ -160,6 +167,7 @@ export default function App() {
             </div>
           )}
           <span className="spacer" />
+          {getYear() && <button className="year-banner" onClick={() => setYear('')} title="رجوع للسنة الحالية">أرشيف سنة <b className="num">{getYear()}</b> · رجوع للحالية</button>}
           <span className="chip num">{dateLabel}</span>
           <button className="icon-btn theme-btn" title={'المظهر: ' + THEME_LABEL[theme] + ' (اضغط للتغيير)'} onClick={() => setTheme(THEME_NEXT[theme])}>
             <Icon name={theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'auto'} /><span>{THEME_LABEL[theme] === 'تلقائي حسب ويندوز' ? 'تلقائي' : THEME_LABEL[theme]}</span>

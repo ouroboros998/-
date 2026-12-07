@@ -1,6 +1,6 @@
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { db } from './db/index.js';
+import { db, audit } from './db/index.js';
 
 export type Role = 'entry' | 'accountant' | 'owner';
 const RANK: Record<Role, number> = { entry: 1, accountant: 2, owner: 3 };
@@ -56,7 +56,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 
 /** يسمح للدور المطلوب وما فوقه */
 export const requireRole = (min: Role) => (req: Request, res: Response, next: NextFunction) => {
-  if (!req.user || RANK[req.user.role] < RANK[min]) return res.status(403).json({ ok: false, error: 'لا تملك صلاحية لهذا الإجراء' });
+  if (!req.user || RANK[req.user.role] < RANK[min]) {
+    // محاولات التعديل: كل طلب انرفض لعدم الصلاحية بينسجل
+    if (req.user) try { audit('attempts', null, 'denied', null, { method: req.method, path: req.originalUrl, need: min }, req.user.id); } catch { /* */ }
+    return res.status(403).json({ ok: false, error: 'لا تملك صلاحية لهذا الإجراء' });
+  }
   next();
 };
 

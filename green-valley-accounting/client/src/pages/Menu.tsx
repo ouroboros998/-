@@ -71,13 +71,18 @@ export const SECTIONS: Section[] = [
   { id: 'charts', label: 'مخططات', icon: 'chart', min: 'accountant', tabs: [{ label: 'النتائج والمخططات', page: 'results' }] },
   { id: 'posting', label: 'الترحيل', icon: 'lock', min: 'accountant', tabs: [{ label: 'ترحيل البيانات', page: 'posting' }] },
   { id: 'edits', label: 'التعديلات', icon: 'edit', tabs: [
-    { label: 'لوحة التعديلات', page: 'edits', min: 'accountant' },
-    { label: 'مراجعة اليومية', page: 'daybook' },
+    { label: 'لوحة التعديلات', page: 'editsPanel', min: 'accountant' },
     { label: 'تعديلات اليوم ومن/إلى', page: 'audit', min: 'owner' },
+    { label: 'تحويلات المشتري', page: 'transfers', min: 'accountant' },
+    { label: 'الفواتير المتداخلة', page: 'overlaps', min: 'accountant' },
+    { label: 'محاولات التعديل', page: 'attempts', min: 'owner' },
+    { label: 'مراجعة اليومية', page: 'daybook' },
   ] },
   { id: 'settings', label: 'الإعدادات', icon: 'gear', min: 'owner', tabs: [
     { label: 'الشركة والنسب', page: 'settings' },
     { label: 'المستخدمون', page: 'users' },
+    { label: 'السنوات والأرشيف', page: 'years' },
+    { label: 'جلب من البرنامج القديم', page: 'import' },
   ] },
 ];
 /** بعد هذه الأقسام يأتي فاصل في القائمة (التعديلات والإعدادات تحته) */

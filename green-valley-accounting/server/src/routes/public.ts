@@ -61,7 +61,10 @@ publicRoutes.post('/setup', (req, res) => {
 publicRoutes.post('/login', (req, res) => {
   const { username, password } = req.body ?? {};
   const r = login(String(username ?? ''), String(password ?? ''));
-  if (!r) return bad(res, 'اسم المستخدم أو كلمة السر غير صحيحة', 401);
+  if (!r) {
+    audit('attempts', null, 'denied', null, { attempt: 'login_failed', username: String(username ?? '').slice(0, 40) }, null);
+    return bad(res, 'اسم المستخدم أو كلمة السر غير صحيحة', 401);
+  }
   ok(res, r);
 });
 

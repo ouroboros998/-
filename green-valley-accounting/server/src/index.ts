@@ -2,13 +2,15 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { initSchema } from './db/index.js';
+import { initSchema, archiveDb, runWithDb } from './db/index.js';
 import { requireAuth } from './auth.js';
 import { publicRoutes } from './routes/public.js';
 import { core } from './routes/core.js';
 import { extra } from './routes/extra.js';
 import { posting } from './routes/posting.js';
 import { bad } from './routes/util.js';
+import { years } from './routes/years.js';
+import { edits } from './routes/edits.js';
 
 initSchema();
 
@@ -16,10 +18,20 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
+// السنة المختارة: الحالية افتراضياً، أو سنة من الأرشيف
+app.use('/api', (req, res, next) => {
+  const y = req.get('x-mizan-year');
+  if (!y) return next();
+  const d = archiveDb(y);
+  if (!d) return bad(res, `سنة ${y} غير موجودة بالأرشيف`, 404);
+  runWithDb(d, () => next());
+});
 app.use('/api', publicRoutes);
 app.use('/api', requireAuth, core);
 app.use('/api', requireAuth, extra);
 app.use('/api', requireAuth, posting);
+app.use('/api', requireAuth, years);
+app.use('/api', requireAuth, edits);
 app.use('/api', (_req, res) => bad(res, 'مسار غير موجود', 404));
 
 // الواجهة المبنية تُخدم من نفس المنفذ

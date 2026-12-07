@@ -149,28 +149,39 @@ export function Settings() {
   const field = (k: string, label: string, w = 260) => (
     <label className="f" style={{ width: w }}>{label}<input value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} /></label>
   );
+  const rate = (k: string, label: string, hint?: string) => (
+    <label className="f">{label}<input className="num" value={pct(k)} onChange={(e) => setPct(k, e.target.value)} />{hint && <small className="muted">{hint}</small>}</label>
+  );
   return (
-    <div className="stack">
+    <div className="stack settings-grid">
       {toast.node}
-      <div className="page-head"><div><h1>الإعدادات</h1></div><button className="btn primary" onClick={save}>حفظ</button></div>
+      <div className="page-head"><div><h1>الإعدادات</h1></div><button className="btn primary" onClick={save}>حفظ الإعدادات</button></div>
       <div className="card">
-        <h2>ترويسة الفواتير</h2>
-        <div className="row">{field('shop_title', 'اسم المؤسسة', 360)}{field('business_type', 'نوع العمل')}{field('market_place', 'مكان السوق')}</div>
-        <div className="row" style={{ marginTop: 10 }}>{field('phone1', 'خلوي 1', 160)}{field('phone2', 'خلوي 2', 160)}{field('office_phone', 'مكتب', 160)}{field('fax', 'فاكس', 160)}</div>
+        <h2>ترويسة الطباعة (الكليشيه)</h2>
+        <div className="form-grid">
+          {field('shop_title', 'اسم المؤسسة')}{field('business_type', 'نوع العمل')}{field('market_place', 'مكان السوق')}
+          {field('phone1', 'خلوي 1')}{field('phone2', 'خلوي 2')}{field('office_phone', 'مكتب')}{field('fax', 'فاكس')}
+          {field('print_header', 'سطر إضافي برأس الطباعة')}{field('print_footer', 'سطر بأسفل الفواتير')}
+        </div>
       </div>
       <div className="card">
-        <h2>النسب الافتراضية</h2>
-        <div className="row">
-          <label className="f" style={{ width: 170 }}>ضريبة على العمولة %<input className="num" value={pct('tax_rate')} onChange={(e) => setPct('tax_rate', e.target.value)} /></label>
-          <label className="f" style={{ width: 170 }}>رسوم المستورد %<input className="num" value={pct('import_fee_rate')} onChange={(e) => setPct('import_fee_rate', e.target.value)} /></label>
-          <label className="f" style={{ width: 170 }}>كمسيون افتراضي %<input className="num" value={pct('default_commission')} onChange={(e) => setPct('default_commission', e.target.value)} /></label>
-          <label className="f" style={{ width: 170 }}>رسوم مشترٍ افتراضية %<input className="num" value={pct('default_buyer_fee')} onChange={(e) => setPct('default_buyer_fee', e.target.value)} /></label>
-          <label className="f" style={{ width: 170 }}>وحدة العتالة (دينار)<input className="num" value={s.porterage_rate} onChange={(e) => setS({ ...s, porterage_rate: Number(e.target.value) })} /></label>
-          <label className="f" style={{ width: 140 }}>ورق الطباعة
+        <h2>النسب (بتنطبق على الحركات الجديدة)</h2>
+        <div className="form-grid">
+          {rate('default_commission', 'كمسيون المزارع %')}
+          {rate('low_commission_rate', 'الكمسيون المخفّض «3%» %', 'لمزارعين محددين')}
+          {rate('refund_rate', 'المرتجع % من خامهم', 'لمزارعين الكمسيون المخفّض')}
+          {rate('default_seller_fee', 'رسوم البلدية على المزارع %')}
+          {rate('default_buyer_fee', 'رسوم المشتري الداخلي %')}
+          {rate('external_buyer_fee', 'رسوم المشتري الخارجي %')}
+          {rate('import_fee_rate', 'رسوم المستورد %')}
+          {rate('tax_rate', 'ضريبة المبيعات على العمولة %')}
+          <label className="f">وحدة العتالة (دينار لكل عبوة)<input className="num" value={s.porterage_rate} onChange={(e) => setS({ ...s, porterage_rate: Number(e.target.value) })} /></label>
+          <label className="f">العتالة الافتراضية للمزارع<input className="num" value={s.default_porterage ?? 1} onChange={(e) => setS({ ...s, default_porterage: Number(e.target.value) })} /></label>
+          <label className="f">ورق الطباعة
             <select value={s.paper_size} onChange={(e) => setS({ ...s, paper_size: e.target.value })}><option value="A4">A4</option><option value="A5">A5</option></select>
           </label>
         </div>
-        <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>أي تغيير هنا يطبّق على المبيعات الجديدة فقط؛ كل سطر بيع يحفظ النسب التي بيع بها.</div>
+        <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>كل سطر بيع بيحفظ النسب اللي انباع فيها، فتغيير النسب هون ما بيغيّر الفواتير القديمة. نسب كل مزارع أو مشترٍ بتتعدّل من قائمته.</div>
       </div>
       <div className="card">
         <h2>الأصناف ({items.length})</h2>
@@ -179,7 +190,7 @@ export function Settings() {
           <button className="btn" onClick={addItem}>إضافة</button>
         </div>
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>«نسبة البلدية» تُستعمل في حاسبة المتفرقة: وزن البضاعة × النسبة. «خشب مسترد» يعني أن عبواته تُحسب على المشتري.</div>
-        <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+        <div className="table-wrap" style={{ maxHeight: 'calc(100vh - 330px)', overflowY: 'auto' }}>
           <table>
             <thead><tr><th>الصنف</th><th className="n">نسبة البلدية (دينار/كغم)</th><th>العبوات</th></tr></thead>
             <tbody>{items.map((i) => (

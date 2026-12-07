@@ -8,6 +8,11 @@ export function setToken(t: string | null) {
 }
 export const hasToken = () => !!token;
 
+/** السنة المفتوحة من الأرشيف (فاضي = السنة الحالية) */
+const YEAR_KEY = 'mizan_year';
+export function getYear(): string { try { return sessionStorage.getItem(YEAR_KEY) ?? ''; } catch { return ''; } }
+export function setYear(y: string) { try { y ? sessionStorage.setItem(YEAR_KEY, y) : sessionStorage.removeItem(YEAR_KEY); } catch { /* */ } location.reload(); }
+
 /** يُستدعى عند انتهاء الجلسة ليعرض التطبيق شاشة الدخول */
 let onUnauthorized: () => void = () => {};
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
@@ -16,6 +21,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const headers: Record<string, string> = {};
   if (opts.body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
+  const y = getYear();
+  if (y) headers['X-Mizan-Year'] = y;
   const res = await fetch('/api' + path, { method: opts.method ?? 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
   const json = await res.json().catch(() => ({ ok: false, error: 'رد غير صالح من الخادم' }));
   if (res.status === 401 && !path.startsWith('/login')) { setToken(null); onUnauthorized(); }
