@@ -327,15 +327,19 @@ core.get('/invoices/resolve', (req, res) => {
   const max = (db.prepare('SELECT MAX(invoice_no) m FROM sale_lines').get() as any).m ?? 0;
   ok(res, { invoice_no: max + 1, isNew: true });
 });
-/** التنقل بين الفواتير: السابقة / التالية / برقمها */
+/** التنقل بين الفواتير: فقط فواتير اليوم المدخلة قبل الترحيل */
 core.get('/invoices/nav', (req, res) => {
   const no = Number(req.query.invoice_no) || 0;
   const dir = String(req.query.dir ?? 'exact');
-  const q = dir === 'prev' ? 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE invoice_no < ? ORDER BY invoice_no DESC, id LIMIT 1'
-    : dir === 'next' ? 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE invoice_no > ? ORDER BY invoice_no ASC, id LIMIT 1'
-    : 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE invoice_no = ? ORDER BY id LIMIT 1';
-  const r = db.prepare(q).get(no) as any;
-  if (!r) return bad(res, dir === 'exact' ? `لا توجد فاتورة رقم ${no}` : dir === 'prev' ? 'هذه أول فاتورة' : 'هذه آخر فاتورة', 404);
+  const date = String(req.query.date ?? todayStr());
+  if (db.prepare('SELECT 1 FROM day_closings WHERE date=?').get(date))
+    return bad(res, `يوم ${date} مرحّل. الفواتير المرحّلة تُراجع وتُعدّل من لوحة التعديلات.`, 403);
+  const base = 'SELECT invoice_no, farmer_id, shipment_no, date FROM sale_lines WHERE date = ? AND invoice_no';
+  const q = dir === 'prev' ? `${base} < ? ORDER BY invoice_no DESC, id LIMIT 1`
+    : dir === 'next' ? `${base} > ? ORDER BY invoice_no ASC, id LIMIT 1`
+    : `${base} = ? ORDER BY id LIMIT 1`;
+  const r = db.prepare(q).get(date, no) as any;
+  if (!r) return bad(res, dir === 'exact' ? `الفاتورة ${no} ليست من فواتير اليوم. الفواتير القديمة من لوحة التعديلات.` : dir === 'prev' ? 'هذه أول فاتورة اليوم' : 'هذه آخر فاتورة اليوم', 404);
   ok(res, { ...r, farmer: db.prepare('SELECT * FROM farmers WHERE id=?').get(r.farmer_id) });
 });
 core.get('/reports/invoice/:farmerId/:invoiceNo', (req, res) => {

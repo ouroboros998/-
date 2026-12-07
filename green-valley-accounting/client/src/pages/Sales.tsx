@@ -232,7 +232,7 @@ export default function Sales({ onOpenInvoice: _open, canDelete }: { onOpenInvoi
   // التنقل بين الفواتير
   const navTo = async (dir: 'prev' | 'next' | 'exact', no?: number) => {
     try {
-      const r: any = await api(`/invoices/nav?dir=${dir}&invoice_no=${no ?? invoiceNo ?? 0}`);
+      const r: any = await api(`/invoices/nav?dir=${dir}&invoice_no=${no ?? invoiceNo ?? 0}&date=${today()}`);
       clearLine(); setWages(''); setMisc(''); setItem(null);
       navRef.current = r;
       setDate(r.date);
