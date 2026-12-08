@@ -445,3 +445,99 @@ tr.row-bad td { background: var(--danger-soft); }
 @media print { .page-break { break-after: page; } .page-break:last-child { break-after: auto; } }
 .steps-list { margin: 0 0 12px; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
 .topbar { flex-wrap: nowrap; } .top-tabs { flex: 1 1 auto; min-width: 0; scrollbar-width: thin; } .topbar .crumb, .topbar .sec-title, .topbar .chip, .topbar .icon-btn, .year-banner { flex: none; }
+
+/* ===== متجاوب: يشتغل مرتب على أي شاشة (كمبيوتر، تابلت، تلفون) ===== */
+.menu-btn, .side-backdrop { display: none; }
+
+/* تابلت وشاشات صغيرة: القائمة الجانبية أيقونات بس */
+@media (max-width: 1200px) and (min-width: 901px) {
+  .app { grid-template-columns: 72px 1fr; }
+  .app .side { padding: 14px 8px; }
+  .app .brand { justify-content: center; padding: 2px 0 14px; }
+  .app .brand > div, .app .nav .lbl, .app .nav kbd { display: none; }
+  .app .nav button { justify-content: center; padding: 10px 0; }
+  .app .user-box { flex-direction: column; padding: 8px 4px; }
+  .app .user-box > div:not(.acts):not(.avatar) { display: none; }
+  .app .user-box .acts { margin: 0; flex-direction: column; }
+  .split-c { grid-template-columns: 1fr; }
+}
+
+/* تلفون وتابلت عمودي */
+@media (max-width: 900px) {
+  /* القائمة: درج بيطلع من اليمين فوق الصفحة، وبيتسكّر لما تختار قسم */
+  .app, .app.compact { display: block; }
+  .app .side, .app.compact .side {
+    position: fixed; top: 0; bottom: 0; right: 0; z-index: 80; width: min(300px, 86vw); height: 100dvh;
+    padding: 16px 12px; transform: translateX(105%); transition: transform .22s ease; box-shadow: none;
+  }
+  .app.menu-open .side { transform: none; box-shadow: -10px 0 40px rgba(0, 0, 0, .35); }
+  .side-backdrop { display: block; position: fixed; inset: 0; z-index: 70; background: rgba(8, 15, 28, .45); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .app.menu-open .side-backdrop { opacity: 1; pointer-events: auto; }
+  .app.compact .brand { justify-content: flex-start; padding: 2px 8px 16px; }
+  .app.compact .brand > div, .app.compact .nav .lbl { display: block; }
+  .app .nav, .app.compact .nav { display: block; }
+  .app .nav button, .app.compact .nav button { width: 100%; justify-content: flex-start; padding: 11px 12px; font-size: 15px; }
+  .app .nav .sep { display: block; }
+  .app.compact .user-box { flex-direction: row; padding: 9px; }
+  .app.compact .user-box > div:not(.acts):not(.avatar) { display: block; }
+  .app.compact .user-box .acts { margin-inline-start: auto; flex-direction: row; }
+  .menu-btn { display: grid; flex: none; }
+
+  /* الصفحة بتنزل عادي بالسكرول بدل ما تنحشر بطول الشاشة */
+  .content { height: auto; min-height: 100dvh; }
+  .main { overflow: visible; padding: 10px 10px 24px; }
+  .page > .stack > .table-wrap:last-child, .page > .stack > .card:last-child:has(> .table-wrap), .fill { min-height: 0; }
+  .stack.split-a > .table-wrap:last-child { min-height: 0; }
+  .page > .stack > .table-wrap:last-child { max-height: 75dvh; }
+
+  /* الشريط العلوي: سطر للعنوان والأزرار، والتبويبات بسطر لحالها بتنسحب يمين ويسار */
+  .topbar { flex-wrap: wrap; padding: 8px 10px; gap: 8px; min-height: 52px; }
+  .sec-title { font-size: 17px; }
+  .top-tabs { order: 10; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .top-tabs::-webkit-scrollbar { display: none; }
+  .date-chip { display: none; }
+  .theme-btn span { display: none; }
+  .theme-btn { width: 36px; padding: 0; justify-content: center; }
+  .year-banner { order: 9; flex: 1 1 100%; }
+
+  /* الشبكات والقوالب كلها عمود واحد أو عمودين */
+  .grid.g2, .grid.g3, .grid.g4, .grid.g5, .grid.g6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+  .stack.split-a, .split-c, .grid3, .stack.settings-grid, .two-cols { grid-template-columns: 1fr !important; }
+  .stack.split-a > *, .settings-grid > .card { grid-column: 1 !important; grid-row: auto !important; }
+  .stack.split-a > .side-form { position: static; }
+  .grid3 { min-height: 0; }
+  .grid3 .pane { max-height: 70dvh; }
+  .form-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+
+  /* الحقول: عرض مرن بدل الأعراض الثابتة، وخط 16 عشان التلفون ما يكبّر الشاشة */
+  input, select, textarea { font-size: 16px; }
+  label.f[style*="width"], .filters label.f, .filters label.f.wide { width: auto !important; flex: 1 1 140px; }
+  .row > .btn { flex: 0 1 auto; }
+  .F { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 10px 2px; }
+  .F > :first-child, .F .f-farmer { grid-column: 1 / -1; }
+  .F .save-btn { grid-column: 1 / -1; }
+  .ent-top .inv { margin-inline-start: 0; flex-wrap: wrap; width: 100%; }
+  .kbd { display: none; }
+  .inv-head .cell { flex: 1 1 140px; border-inline-start: 0; border-top: 1px solid var(--border); }
+  .calc > div { flex: 1 1 33%; }
+
+  /* الجداول بتنسحب بالعرض بدل ما تطلع برا الشاشة */
+  .card:has(> table) { overflow-x: auto; }
+  th, td { padding: 8px 10px; }
+  .stat { padding: 12px; gap: 10px; }
+  .stat .ic { width: 36px; height: 36px; }
+  .stat .value { font-size: 20px; }
+  .toast { left: 10px; right: 10px; bottom: 12px; }
+  .tabs:not(.top-tabs) { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  .page-head { flex-wrap: wrap; }
+}
+
+/* تلفون صغير */
+@media (max-width: 480px) {
+  .grid.g5, .grid.g6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat { flex-direction: column; gap: 6px; }
+  .stat .ic { display: none; }
+  .auth-card { padding: 20px; }
+  .center-screen { padding: 12px; }
+}

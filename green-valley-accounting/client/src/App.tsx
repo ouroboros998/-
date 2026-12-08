@@ -26,6 +26,7 @@ export default function App() {
   const [party, setParty] = useState<any>(null);
   const [inv, setInv] = useState<{ farmerId: number; invoiceNo: number } | null>(null);
   const [now, setNow] = useState(new Date());
+  const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>(() => { try { return (localStorage.getItem('mizan_theme') as any) || 'auto'; } catch { return 'auto'; } });
   useEffect(() => {
     if (theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
@@ -59,7 +60,7 @@ export default function App() {
   const section = sections.find((s) => s.id === sectionId) ?? sections[0];
   const tab: Tab | undefined = section?.tabs[Math.min(tabIdx, section.tabs.length - 1)];
 
-  const go = (id: string, t = 0, p: any = null) => { setInv(null); setParty(p); setSectionId(id); setTabIdx(t); };
+  const go = (id: string, t = 0, p: any = null) => { setMenuOpen(false); setInv(null); setParty(p); setSectionId(id); setTabIdx(t); };
 
   // اختصارات المفاتيح: F2 البيع، F3 التثبيت، F4 القبض، F6 التسديد، F7/F8 الكشوف، Esc للوحة التحكم
   useEffect(() => {
@@ -135,8 +136,9 @@ export default function App() {
     new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(now);
 
   return (
-    <div className={'app' + (tab.page === 'sales' && !inv ? ' compact' : '')}>
+    <div className={'app' + (tab.page === 'sales' && !inv ? ' compact' : '') + (menuOpen ? ' menu-open' : '')}>
       {toast.node}
+      <div className="side-backdrop no-print" onClick={() => setMenuOpen(false)} />
       <aside className="side no-print">
         <div className="brand"><Logo /><div><b>ميزان</b><small>{settings?.shop_title || 'كمسيون خضار وفواكه'}</small></div></div>
         <nav className="nav">
@@ -161,6 +163,7 @@ export default function App() {
 
       <div className="content">
         <header className="topbar no-print">
+          <button className="icon-btn menu-btn" title="القائمة" aria-label="القائمة" onClick={() => setMenuOpen(true)}><Icon name="menu" /></button>
           {inv ? <div className="crumb">فواتير المزارعين › <b>فاتورة <span className="num">{inv.invoiceNo}</span></b></div> : <h1 className="sec-title">{section.label}</h1>}
           {!inv && section.tabs.length > 1 && (
             <div className="tabs top-tabs">
@@ -173,7 +176,7 @@ export default function App() {
           )}
           <span className="spacer" />
           {getYear() && <button className="year-banner" onClick={() => setYear('')} title="رجوع للسنة الحالية">أرشيف سنة <b className="num">{getYear()}</b> · رجوع للحالية</button>}
-          <span className="chip num">{dateLabel}</span>
+          <span className="chip num date-chip">{dateLabel}</span>
           <button className="icon-btn theme-btn" title={'المظهر: ' + THEME_LABEL[theme] + ' (اضغط للتغيير)'} onClick={() => setTheme(THEME_NEXT[theme])}>
             <Icon name={theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'auto'} /><span>{THEME_LABEL[theme] === 'تلقائي حسب ويندوز' ? 'تلقائي' : THEME_LABEL[theme]}</span>
           </button>
